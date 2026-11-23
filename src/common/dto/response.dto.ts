@@ -6,4 +6,5 @@ export interface IGlobalResponseDto<T = any> {
   data: T;
   new_user?: number;
   pagination?: IGlobalPaginationDto;
+  summary?: object;
 }

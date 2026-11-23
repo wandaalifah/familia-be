@@ -47,6 +47,7 @@ export class PointsController {
       message: 'Success get points history list',
       data: result.data,
       pagination: result.pagination,
+      summary: result.summary,
     };
   }
 }

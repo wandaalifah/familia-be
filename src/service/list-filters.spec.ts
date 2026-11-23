@@ -1,6 +1,6 @@
 import { buildMembershipWhere } from './membership/jobs/list.job';
 import { buildPetWhere } from './pet/jobs/list.job';
-import { buildPointsHistoryWhere } from './points/jobs/list.job';
+import { buildPointsHistoryWhere, buildPointsSummary } from './points/jobs/list.job';
 import { buildRewardWhere } from './reward/jobs/list.job';
 import { buildRedemptionWhere } from './reward/jobs/redemption-list.job';
 import { buildMedicalHistoryWhere } from './medical-history/jobs/list.job';
@@ -151,5 +151,26 @@ describe('export schemas', () => {
 
   it('rejects a non-numeric range', () => {
     expect(exportMembershipSchema.safeParse({ minPoints: 'abc' }).success).toBe(false);
+  });
+});
+
+describe('points summary', () => {
+  it('splits earned, redeemed and adjustment and computes the net change', () => {
+    expect(
+      buildPointsSummary([
+        { type: 'EARNED', sum: 500 },
+        { type: 'REDEEMED', sum: -200 },
+        { type: 'ADJUSTMENT', sum: -50 },
+      ]),
+    ).toEqual({ earned: 500, redeemed: 200, adjustment: -50, net_change: 250 });
+  });
+
+  it('returns zeros when there are no rows', () => {
+    expect(buildPointsSummary([])).toEqual({
+      earned: 0,
+      redeemed: 0,
+      adjustment: 0,
+      net_change: 0,
+    });
   });
 });
