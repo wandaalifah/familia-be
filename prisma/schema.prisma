@@ -118,6 +118,7 @@ model tiers {
   description      String?
   level            Int                       @unique
   required_points  Int                       @default(0)
+  benefits         Json?                     // Structured list of tier benefits
   created_at       DateTime                  @default(now())
   updated_at       DateTime                  @updatedAt
   memberships      membership[]

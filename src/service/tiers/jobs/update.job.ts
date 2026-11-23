@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { TierEvaluatorService } from '../../../common/loyalty/tier-evaluator.service';
 import { CUpdateTierDto, UpdateTierResponse } from '../dto/update.dto';
@@ -13,7 +14,13 @@ export const JUpdateTierJob = async (
   body: CUpdateTierDto,
 ): Promise<UpdateTierResult> => {
   try {
-    const { resync_members, ...data } = body;
+    const { resync_members, benefits, ...rest } = body;
+    const data = {
+      ...rest,
+      ...(benefits !== undefined
+        ? { benefits: benefits as Prisma.InputJsonValue }
+        : {}),
+    };
 
     const tier = await prisma.tiers.update({ where: { id }, data });
 

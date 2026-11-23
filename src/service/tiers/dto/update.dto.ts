@@ -7,6 +7,7 @@ export const updateTierSchema = z.object({
   description: z.string().optional(),
   level: z.coerce.number().int().min(0).optional(),
   required_points: z.coerce.number().int().min(0).optional(),
+  benefits: z.array(z.record(z.string(), z.unknown())).optional(),
   // Re-evaluate every member's tier after this update
   resync_members: z.boolean().default(false),
 });
