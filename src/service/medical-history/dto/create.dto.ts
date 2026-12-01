@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { createZodDto } from 'nestjs-zod';
 import { MedicalRecordType, Prisma } from '@prisma/client';
+import { daysUntil } from '../../notification/reminder-rules';
 import { groomingDetailSchema } from '../../grooming/dto/grooming-detail.dto';
 
 // Clinical fields shared by create and update (all optional free text / numeric readings)
@@ -87,6 +88,18 @@ export const createMedicalHistorySchema = z
         code: 'custom',
         path: ['discharge_notes'],
         message: 'discharge_notes is only allowed when type is RAWAT_INAP',
+      });
+    }
+    // Compared by calendar day: both dates are usually entered without a meaningful time
+    if (
+      data.discharged_at &&
+      data.next_due_date &&
+      daysUntil(new Date(data.next_due_date), new Date(data.discharged_at)) < 0
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['next_due_date'],
+        message: 'next_due_date must not be earlier than discharged_at',
       });
     }
     if (data.discharged_at && new Date(data.discharged_at) < new Date(data.administered_at)) {

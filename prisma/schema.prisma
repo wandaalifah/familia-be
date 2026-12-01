@@ -74,6 +74,9 @@ enum NotificationCategory {
   VACCINE_REMINDER      // H-7 before a vaccine due date
   DEWORMING_ROUTINE     // 30 days after the last DEWORMING record
   MANUAL                // Written and scheduled by an admin
+  OUTPATIENT_CONTROL    // H-3 before the next_due_date of a RAWAT_JALAN visit
+  POST_INPATIENT_CONTROL // H-3 before the control date after a RAWAT_INAP discharge
+  GROOMING_REMINDER     // H-3 before the next_due_date of the latest GROOMING record
 }
 
 enum PointTransactionType {

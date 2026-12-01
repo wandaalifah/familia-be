@@ -148,6 +148,7 @@ Aturan `type`:
   - `DEWORMING` → `administered_at` + 30 hari.
 - `discharged_at` hanya boleh untuk `RAWAT_INAP` (boleh kosong saat pasien masih dirawat, diisi lewat PATCH saat pulang). `discharged_at` tidak boleh lebih awal dari `administered_at` (`400`; pada PATCH dicek terhadap record hasil akhir) dan boleh dikirim `null` untuk mengosongkan. Selain itu `400`.
 - `discharge_notes` (teks, opsional) hanya untuk `RAWAT_INAP` (`400` untuk tipe lain), boleh `null` pada PATCH, dan otomatis dikosongkan jika `type` diubah dari `RAWAT_INAP`. Catatan ini untuk pemilik, jadi ikut terlihat oleh customer di data rekam medis pet.
+- Pada `RAWAT_INAP`, `next_due_date` (jadwal kontrol setelah pulang) tidak boleh lebih awal dari hari `discharged_at` (`400`; pada PATCH dicek hanya jika salah satu tanggal itu dikirim).
 - `award_points`: memberi poin `EARNED` ke owner pet dalam satu transaksi dengan pembuatan record. `400` jika owner belum punya membership.
 
 ## Grooming — rapot grooming **[NEW]**
@@ -193,6 +194,9 @@ Pengingat dibuat oleh cron harian (08:00 WIB), disimpan di `notification_history
 | `PRE_VACCINE_DEWORMING` | H-14 sebelum `next_due_date` vaksin (obat cacing & kutu wajib diberikan paling lambat H-7). Tidak dibuat lagi mulai H-7, dan **tidak dibuat** jika pet sudah punya record `DEWORMING` yang diberikan 7–30 hari sebelum tanggal vaksin |
 | `VACCINE_REMINDER` | H-7 sebelum `next_due_date` vaksin |
 | `DEWORMING_ROUTINE` | 30 hari setelah record `DEWORMING` terakhir |
+| `OUTPATIENT_CONTROL` | H-3 sebelum `next_due_date` record `RAWAT_JALAN`. Hanya berlaku jika itu kunjungan klinis (`RAWAT_JALAN`/`RAWAT_INAP`) **terakhir** pet |
+| `POST_INPATIENT_CONTROL` | H-3 sebelum `next_due_date` dari rawat inap, **setelah pet pulang** (`discharged_at` terisi di salah satu record masa rawat itu). Jadwal diambil dari record `RAWAT_INAP` terakhir yang punya `next_due_date`. Batal jika pet sudah datang rawat jalan atau dirawat inap lagi |
+| `GROOMING_REMINDER` | H-3 sebelum `next_due_date` record `GROOMING` **terakhir** pet |
 | `MANUAL` | Dibuat admin. `petId` dan `pet` bernilai `null`; `created_at` = `scheduled_at` (waktu kirim) |
 
 **Sekali kirim:** unik per `(petId, category, target_due_date)`. Notifikasi yang sama tidak muncul lagi selama jadwal tidak berubah; rekam medis baru yang menggeser jadwal memunculkan notifikasi baru. Vaksin yang jatuh tempo di hari yang sama untuk pet yang sama digabung menjadi satu notifikasi.

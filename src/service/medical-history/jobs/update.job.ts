@@ -2,6 +2,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { MedicalRecordType, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { CUpdateMedicalHistoryDto, UpdateMedicalHistoryResponse } from '../dto/update.dto';
+import { daysUntil } from '../../notification/reminder-rules';
 import { assertVaccineAllowed, deriveNextDueDate, resolveDoseNumber } from '../vaccine-rules';
 
 type ExistingRecord = Prisma.medical_historyGetPayload<{}>;
@@ -59,6 +60,17 @@ const assertRecordRules = (
     new Date(dischargedAt) < new Date(administeredAt)
   ) {
     throw new BadRequestException('discharged_at must not be earlier than administered_at');
+  }
+  // Only when either date is being changed, so unrelated edits of older records still work
+  const nextDueDate = body.next_due_date ?? existing.next_due_date;
+  if (
+    type === MedicalRecordType.RAWAT_INAP &&
+    touches(body, ['discharged_at', 'next_due_date']) &&
+    dischargedAt &&
+    nextDueDate &&
+    daysUntil(new Date(nextDueDate), new Date(dischargedAt)) < 0
+  ) {
+    throw new BadRequestException('next_due_date must not be earlier than discharged_at');
   }
   // Legacy records may hold a vaccine name outside the catalog; only re-validate
   // when the vaccine, the pet (species) or the type is actually being changed.
