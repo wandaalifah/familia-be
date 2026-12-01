@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { createZodDto } from 'nestjs-zod';
 import { MedicalRecordType, Prisma } from '@prisma/client';
+import { groomingDetailSchema } from '../../grooming/dto/grooming-detail.dto';
 
 // Clinical fields shared by create and update (all optional free text / numeric readings)
 export const clinicalFieldsShape = {
@@ -19,6 +20,8 @@ export const clinicalFieldsShape = {
   treatment: z.string().trim().min(1),
   prescription: z.string().trim().min(1),
   notes: z.string().trim().min(1),
+  // Pulang rawat inap
+  discharge_notes: z.string().trim().min(1),
   // Tenaga medis
   doctor_name: z.string().trim().min(1),
   medical_staff_name: z.string().trim().min(1),
@@ -49,8 +52,11 @@ export const createMedicalHistorySchema = z
     next_due_date: z.iso.datetime().optional(),
     // Only meaningful for RAWAT_INAP; may be set later when the patient goes home
     discharged_at: z.iso.datetime().optional(),
+    discharge_notes: clinicalFieldsShape.discharge_notes.optional(),
     doctor_name: clinicalFieldsShape.doctor_name.optional(),
     medical_staff_name: clinicalFieldsShape.medical_staff_name.optional(),
+    // Report card; only for GROOMING
+    grooming: groomingDetailSchema.optional(),
     // Optional loyalty integration: points granted atomically with the record
     award_points: z.number().int().min(1).optional(),
   })
@@ -62,11 +68,25 @@ export const createMedicalHistorySchema = z
         message: 'vaccine_name is required when type is VACCINE',
       });
     }
+    if (data.grooming && data.type !== MedicalRecordType.GROOMING) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['grooming'],
+        message: 'grooming is only allowed when type is GROOMING',
+      });
+    }
     if (data.discharged_at && data.type !== MedicalRecordType.RAWAT_INAP) {
       ctx.addIssue({
         code: 'custom',
         path: ['discharged_at'],
         message: 'discharged_at is only allowed when type is RAWAT_INAP',
+      });
+    }
+    if (data.discharge_notes && data.type !== MedicalRecordType.RAWAT_INAP) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['discharge_notes'],
+        message: 'discharge_notes is only allowed when type is RAWAT_INAP',
       });
     }
     if (data.discharged_at && new Date(data.discharged_at) < new Date(data.administered_at)) {
@@ -80,4 +100,6 @@ export const createMedicalHistorySchema = z
 
 export class CCreateMedicalHistoryDto extends createZodDto(createMedicalHistorySchema) {}
 
-export type CreateMedicalHistoryResponse = Prisma.medical_historyGetPayload<{}>;
+export type CreateMedicalHistoryResponse = Prisma.medical_historyGetPayload<{
+  include: { grooming_detail: true };
+}>;

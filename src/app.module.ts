@@ -16,6 +16,7 @@ import { PetModule } from './service/pet/pet.module';
 import { MedicalHistoryModule } from './service/medical-history/medical-history.module';
 import { UserModule } from './service/user/user.module';
 import { NotificationModule } from './service/notification/notification.module';
+import { GroomingModule } from './service/grooming/grooming.module';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { NotificationModule } from './service/notification/notification.module';
     MedicalHistoryModule,
     UserModule,
     NotificationModule,
+    GroomingModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],

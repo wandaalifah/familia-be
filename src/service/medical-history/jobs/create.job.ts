@@ -10,7 +10,8 @@ export const JCreateMedicalHistoryJob = async (
   body: CCreateMedicalHistoryDto,
 ): Promise<CreateMedicalHistoryResponse> => {
   try {
-    const { petId, award_points, vaccine_name, dose_number, next_due_date, ...record } = body;
+    const { petId, award_points, vaccine_name, dose_number, next_due_date, grooming, ...record } =
+      body;
     const isVaccine = record.type === MedicalRecordType.VACCINE;
 
     // Ensure the pet exists (species drives the vaccine catalog, owner receives points)
@@ -46,7 +47,9 @@ export const JCreateMedicalHistoryJob = async (
             resolvedDose,
             next_due_date ? new Date(next_due_date) : null,
           ),
+          ...(grooming ? { grooming_detail: { create: grooming } } : {}),
         },
+        include: { grooming_detail: true },
       });
 
       if (award_points) {

@@ -1,12 +1,15 @@
 import { NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../common/prisma/prisma.service';
+import { dueNotificationWhere } from '../visibility';
 
 export const JGetUnreadCountJob = async (
   prisma: PrismaService,
   userId: string,
 ): Promise<{ unread: number }> => {
   try {
-    const unread = await prisma.notification_history.count({ where: { userId, is_read: false } });
+    const unread = await prisma.notification_history.count({
+      where: { userId, is_read: false, ...dueNotificationWhere() },
+    });
     return { unread };
   } catch (error) {
     console.error('Error in JGetUnreadCountJob:', error);
@@ -22,7 +25,7 @@ export const JMarkNotificationReadJob = async (
 ): Promise<{ id: string; is_read: boolean }> => {
   try {
     const { count } = await prisma.notification_history.updateMany({
-      where: { id, userId },
+      where: { id, userId, ...dueNotificationWhere() },
       data: { is_read: true, read_at: new Date() },
     });
 
@@ -43,7 +46,7 @@ export const JMarkAllNotificationsReadJob = async (
 ): Promise<{ updated: number }> => {
   try {
     const { count } = await prisma.notification_history.updateMany({
-      where: { userId, is_read: false },
+      where: { userId, is_read: false, ...dueNotificationWhere() },
       data: { is_read: true, read_at: new Date() },
     });
     return { updated: count };

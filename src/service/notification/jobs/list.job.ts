@@ -8,6 +8,7 @@ import {
   CGetUserNotificationListDto,
   NotificationItem,
 } from '../dto/list.dto';
+import { dueNotificationWhere } from '../visibility';
 
 const NOTIFICATION_INCLUDE = {
   pet: { select: { id: true, name: true, species: true } },
@@ -16,6 +17,14 @@ const NOTIFICATION_INCLUDE = {
 
 type ListResult = { data: NotificationItem[]; pagination: IGlobalPaginationDto };
 
+const deliveryStatusWhere = (
+  status: CGetNotificationListDto['status'],
+): Prisma.notification_historyWhereInput => {
+  if (status === 'SCHEDULED') return { scheduled_at: { gt: new Date() } };
+  if (status === 'SENT') return dueNotificationWhere();
+  return {};
+};
+
 export const JGetNotificationListJob = async (
   prisma: PrismaService,
   query: CGetNotificationListDto,
@@ -23,6 +32,7 @@ export const JGetNotificationListJob = async (
   try {
     const { page, limit, sort_by, sort_order, category, is_read, petId, userId, startDate, endDate } =
       query;
+    const { broadcast_id, status } = query;
     const createdAtRange = buildDateRange(startDate, endDate);
 
     const where: Prisma.notification_historyWhereInput = {
@@ -31,6 +41,8 @@ export const JGetNotificationListJob = async (
       ...(petId ? { petId } : {}),
       ...(userId ? { userId } : {}),
       ...(createdAtRange ? { created_at: createdAtRange } : {}),
+      ...(broadcast_id ? { broadcast_id } : {}),
+      ...deliveryStatusWhere(status),
     };
 
     const [data, total] = await Promise.all([
@@ -63,6 +75,7 @@ export const JGetUserNotificationListJob = async (
       userId,
       ...(category ? { category } : {}),
       ...(is_read !== undefined ? { is_read } : {}),
+      ...dueNotificationWhere(),
     };
 
     const [data, total] = await Promise.all([

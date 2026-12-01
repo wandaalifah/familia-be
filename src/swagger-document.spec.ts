@@ -21,6 +21,8 @@ describe('Swagger document', () => {
 
     expect(document.paths['/admin/points/history']).toBeDefined();
     expect(document.paths['/admin/medical-history/list']).toBeDefined();
+    expect(document.paths['/user/grooming-reports/list']).toBeDefined();
+    expect(document.paths['/grooming/options']).toBeDefined();
 
     await app.close();
   });

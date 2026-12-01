@@ -126,11 +126,11 @@ Response `/adjust`:
 
 ## Medical Records — `/admin/medical-history`
 
-Bentuk item: `{ id, petId, type, title, complaint, clinical_signs, diagnosis, weight, temperature, appetite, defecation, urination, vomiting, treatment, prescription, notes, vaccine_name, dose_number, administered_at, discharged_at, next_due_date, doctor_name, medical_staff_name, created_at, updated_at, pet: { id, name, species, users: { id, first_name, last_name, phone } } }`. `type`: `VACCINE | DEWORMING | GROOMING | RAWAT_INAP | RAWAT_JALAN`.
+Bentuk item: `{ id, petId, type, title, complaint, clinical_signs, diagnosis, weight, temperature, appetite, defecation, urination, vomiting, treatment, prescription, notes, vaccine_name, dose_number, administered_at, discharged_at, next_due_date, doctor_name, medical_staff_name, discharge_notes, created_at, updated_at, pet: { id, name, species, users: { id, first_name, last_name, phone } } }`. `type`: `VACCINE | DEWORMING | GROOMING | RAWAT_INAP | RAWAT_JALAN`.
 
 | Method | Path | |
 |---|---|---|
-| GET | `/export` **[NEW]** | Export `.xlsx` (`vet-clinic-medical-records-*.xlsx`). Query: sama dengan `/list` tanpa `page`/`limit`. Kolom: Administered At, Pet, Species, Owner, Owner Phone, Type, Title, Vaccine, Dose, Complaint, Clinical Signs, Diagnosis, Weight (kg), Temperature (°C), Appetite, Defecation, Urination, Vomiting, Treatment, Prescription, Notes, Doctor (DPJP), Medical Staff, Next Due, Discharged At |
+| GET | `/export` **[NEW]** | Export `.xlsx` (`vet-clinic-medical-records-*.xlsx`). Query: sama dengan `/list` tanpa `page`/`limit`. Kolom: Administered At, Pet, Species, Owner, Owner Phone, Type, Title, Vaccine, Dose, Complaint, Clinical Signs, Diagnosis, Weight (kg), Temperature (°C), Appetite, Defecation, Urination, Vomiting, Treatment, Prescription, Notes, Doctor (DPJP), Medical Staff, Next Due, Discharged At, Discharge Notes |
 | GET | `/vaccines` **[NEW]** | Master data vaksin per species, untuk dropdown. Query: `species` (teks bebas, mis. `Anjing`/`Kucing`) **atau** `petId` (salah satu wajib, `400` jika keduanya kosong). Response `data`: `[{ name, audience: "DOG"\|"CAT"\|"BOTH", description }]`. Rabies (`BOTH`) muncul untuk anjing dan kucing; spesies lain hanya mendapat Rabies |
 | GET | `/list` **[CHG]** | Query: `page, limit, sort_by` (`created_at\|administered_at\|title\|type\|next_due_date`), `sort_order`, `search_by` (`title\|complaint\|diagnosis\|vaccine_name\|doctor_name\|medical_staff_name`; tanpa `search_by` mencari di semua kolom itu + nama pet), `search`, `petId`, `userId` (pemilik pet), `type`, `doctor_name`, `medical_staff_name`, `startDate`, `endDate` (rentang `administered_at`). Item: bentuk di atas |
 | GET | `/upcoming-dues` **[NEW]** | Jadwal berikutnya. Query: `page, limit, days` (1–30, default 30), `type`. Urut `next_due_date` terdekat dulu |
@@ -147,12 +147,44 @@ Aturan `type`:
   - `VACCINE` dosis 1–3 → `administered_at` + 1 bulan; dosis ≥ 4 → + 12 bulan.
   - `DEWORMING` → `administered_at` + 30 hari.
 - `discharged_at` hanya boleh untuk `RAWAT_INAP` (boleh kosong saat pasien masih dirawat, diisi lewat PATCH saat pulang). `discharged_at` tidak boleh lebih awal dari `administered_at` (`400`; pada PATCH dicek terhadap record hasil akhir) dan boleh dikirim `null` untuk mengosongkan. Selain itu `400`.
+- `discharge_notes` (teks, opsional) hanya untuk `RAWAT_INAP` (`400` untuk tipe lain), boleh `null` pada PATCH, dan otomatis dikosongkan jika `type` diubah dari `RAWAT_INAP`. Catatan ini untuk pemilik, jadi ikut terlihat oleh customer di data rekam medis pet.
 - `award_points`: memberi poin `EARNED` ke owner pet dalam satu transaksi dengan pembuatan record. `400` jika owner belum punya membership.
+
+## Grooming — rapot grooming **[NEW]**
+
+Rapot menempel pada medical record bertipe `GROOMING` (opsional; record lama tetap valid tanpa rapot).
+
+**Admin**: kirim objek `grooming` pada `POST /admin/medical-history/create` atau `PATCH /admin/medical-history/update/:id`. Response create, update, list, dan detail memuat `grooming_detail` (`null` jika tidak ada).
+
+| Field `grooming` | Aturan |
+|---|---|
+| `groomer_name` | wajib, teks |
+| `grade`, `mood` | wajib, integer 1–5 (**5 = terbaik**) |
+| `ears`, `coat`, `eyes`, `nails`, `teeth`, `treatments` | array kode (boleh lebih dari satu, tanpa duplikat); default `[]` |
+| `nails_other` | wajib jika `nails` memuat `OTHER`, selain itu harus kosong |
+| `treatment_other` | wajib jika `treatments` memuat `OTHER`, selain itu harus kosong |
+| `recommended_interval_weeks` | opsional, integer 1–52 |
+
+- `CLEAN` (ears), `SILKY_SMOOTH` (coat), `PERFECT` (eyes, nails, teeth) tidak boleh digabung dengan pilihan lain di bagian yang sama.
+- `grooming` hanya boleh untuk `type = GROOMING` (`400`).
+- Pada update, `grooming` **mengganti seluruh rapot**: kirim semua field, karena field yang tidak dikirim kembali ke default. Tanpa `grooming`, rapot tidak berubah. Jika `type` diubah dari `GROOMING`, rapot dihapus.
+- **Jadwal berikutnya**: FE mengisi otomatis `next_due_date` = tanggal grooming + (`recommended_interval_weeks` × 7 hari), admin boleh mengubahnya, lalu FE **harus mengirim** `next_due_date`. Backend tidak menghitungnya.
+
+**Pilihan checklist** — `GET /grooming/options` (token `ADMIN` atau `CUSTOMER`). `data`: `{ score: { min, max }, ears, coat, eyes, nails, teeth, treatments }`, tiap daftar berisi `{ value, label, exclusive }`. FE menampilkan semua pilihan sebagai checklist, mencentang `value` yang ada di array rapot, dan jika pilihan `exclusive` dicentang, pilihan lain di bagian itu dilepas.
+
+**Customer** (token `CUSTOMER`, hanya pet miliknya):
+
+| Method | Path | |
+|---|---|---|
+| GET | `/user/grooming-reports/list` | Query: `page, limit, petId?`. Urut tanggal grooming terbaru |
+| GET | `/user/grooming-reports/detail/:id` | `id` = id medical record. `404` jika tidak ada, tanpa rapot, atau milik customer lain |
+
+Item: `{ id, pet_id, pet_name, groomer_name, date, grade, mood, conditions: { ears, coat, eyes, nails, nails_other, teeth }, treatments, treatment_other, recommended_interval_weeks, next_appointment, notes }`. `notes` adalah catatan medical record dan **terlihat oleh customer**.
 
 ## Notifications — pengingat otomatis
 
 Pengingat dibuat oleh cron harian (08:00 WIB), disimpan di `notification_history`, dan dikirim **in-app** ke pemilik hewan. Item:
-`{ id, petId, userId, category, target_due_date, title, message, is_read, read_at, created_at, pet: { id, name, species }, users: { id, first_name, last_name, phone } }`.
+`{ id, petId, userId, category, target_due_date, title, message, is_read, read_at, created_at, scheduled_at, broadcast_id, pet: { id, name, species } | null, users: { id, first_name, last_name, phone } }`.
 
 `category`:
 
@@ -161,6 +193,7 @@ Pengingat dibuat oleh cron harian (08:00 WIB), disimpan di `notification_history
 | `PRE_VACCINE_DEWORMING` | H-14 sebelum `next_due_date` vaksin (obat cacing & kutu wajib diberikan paling lambat H-7). Tidak dibuat lagi mulai H-7, dan **tidak dibuat** jika pet sudah punya record `DEWORMING` yang diberikan 7–30 hari sebelum tanggal vaksin |
 | `VACCINE_REMINDER` | H-7 sebelum `next_due_date` vaksin |
 | `DEWORMING_ROUTINE` | 30 hari setelah record `DEWORMING` terakhir |
+| `MANUAL` | Dibuat admin. `petId` dan `pet` bernilai `null`; `created_at` = `scheduled_at` (waktu kirim) |
 
 **Sekali kirim:** unik per `(petId, category, target_due_date)`. Notifikasi yang sama tidak muncul lagi selama jadwal tidak berubah; rekam medis baru yang menggeser jadwal memunculkan notifikasi baru. Vaksin yang jatuh tempo di hari yang sama untuk pet yang sama digabung menjadi satu notifikasi.
 
@@ -168,7 +201,21 @@ Pengingat dibuat oleh cron harian (08:00 WIB), disimpan di `notification_history
 
 | Method | Path | |
 |---|---|---|
-| GET | `/list` **[NEW]** | Semua notifikasi terkirim. Query: `page, limit, sort_by` (`created_at\|target_due_date`, default `created_at`), `sort_order` (default `desc`), `category`, `is_read` (`true\|false`), `petId`, `userId`, `startDate`, `endDate` |
+| GET | `/list` **[CHG]** | Semua notifikasi, **termasuk yang masih terjadwal**. Query: `page, limit, sort_by` (`created_at\|target_due_date`, default `created_at`), `sort_order` (default `desc`), `category`, `is_read` (`true\|false`), `petId`, `userId`, `broadcast_id`, `status` (`SCHEDULED\|SENT`; kosong = semua), `startDate`, `endDate` |
+| POST | `/create` **[NEW]** | Notifikasi manual, lihat di bawah |
+| DELETE | `/broadcast/:broadcastId` **[NEW]** | Batalkan notifikasi manual yang belum waktunya. `404` jika tidak ada, `400` jika sudah terkirim. `data: { broadcast_id, cancelled }` |
+
+**Notifikasi manual** (`POST /create`):
+
+| Field | Aturan |
+|---|---|
+| `title` | wajib, maks. 150 karakter |
+| `message` | wajib, maks. 1000 karakter |
+| `scheduled_at` | wajib, tanggal **dan jam**, ISO 8601 berakhiran `Z` (UTC). FE mengonversi dari WIB. "Kirim sekarang" = isi waktu saat ini. Lebih lama dari 5 menit lalu → `400` |
+| `recipient_mode` | wajib: `SELECTED` (satu atau beberapa customer) atau `ALL` |
+| `userIds` | wajib untuk `SELECTED` (1–1000, tanpa duplikat), tidak boleh dikirim untuk `ALL` |
+
+Response `data`: `{ broadcast_id, recipients, scheduled_at }`. Jika ada `userIds` yang bukan customer aktif → `400` dan tidak ada yang dibuat. `ALL` = customer yang aktif **saat dibuat**; yang mendaftar setelahnya tidak menerima. Tidak butuh cron: customer baru melihatnya setelah `scheduled_at` lewat (daftar, jumlah belum dibaca, dan tandai dibaca). Tidak ada endpoint edit: batalkan lalu buat ulang.
 
 **Customer** — `/user/notifications` (role `CUSTOMER`, hanya milik sendiri)
 
