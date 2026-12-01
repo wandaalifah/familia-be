@@ -151,7 +151,7 @@ Aturan `type`:
 
 ## Notifications — pengingat otomatis
 
-Pengingat dibuat oleh cron harian (08:00 WIB), disimpan di `notification_history`, dan dikirim **in-app** ke pemilik hewan. Item:
+Pengingat dibuat oleh cron harian (di Vercel: antara 08:00–08:59 WIB lewat `GET /cron/daily-reminders`; lihat `vercel.json`), disimpan di `notification_history`, dan dikirim **in-app** ke pemilik hewan. Item:
 `{ id, petId, userId, category, target_due_date, title, message, is_read, read_at, created_at, pet: { id, name, species }, users: { id, first_name, last_name, phone } }`.
 
 `category`:

@@ -6,5 +6,6 @@ import { ReminderScheduler } from "./reminder.scheduler";
 @Module({
   controllers: [AdminNotificationController, UserNotificationController],
   providers: [NotificationService, ReminderScheduler],
+  exports: [NotificationService],
 })
 export class NotificationModule {}
