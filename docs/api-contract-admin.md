@@ -65,8 +65,8 @@ Rate limit: default 120 request/menit per IP untuk semua endpoint; `/auth/login`
 | GET | `/list` **[CHG]** | Query: `page, limit, sort_by` (`created_at\|name\|level\|required_points`, default `level`), `sort_order` (default `asc`), `search_by` (`name\|description`), `search`. Item: tier + `_count: { memberships }` |
 | GET | `/export` **[NEW]** | Export `.xlsx` (`vet-clinic-tiers-*.xlsx`). Query: `sort_by`, `sort_order`, `search_by`, `search`. Kolom: Name, Description, Level, Required Points, Members, Created At |
 | GET | `/detail/:id` **[NEW]** | Tier + `memberships: [{ id, points, seasonal_points, users: { id, email, phone, first_name, last_name } }]` |
-| POST | `/create` | Body: `name`, `description?`, `level` (int ≥ 0, unik), `required_points` (int ≥ 0, default 0). `409` jika `name`/`level` duplikat |
-| PATCH | `/update/:id` **[CHG]** | Body: `name?, description?, level?, required_points?, resync_members?` (bool, default `false`). Jika `resync_members: true` dan `level`/`required_points` ikut diubah, response memuat `resync: { evaluated, changed }`. Evaluasi ulang hanya **menaikkan** tier |
+| POST | `/create` | Body: `name`, `description?`, `level` (int ≥ 0, unik), `required_points` (int ≥ 0, default 0), `pet_birthday_gift_points?` (int > 0, poin hadiah ulang tahun pet; kosong = tanpa hadiah). `409` jika `name`/`level` duplikat |
+| PATCH | `/update/:id` **[CHG]** | Body: `name?, description?, level?, required_points?, pet_birthday_gift_points?` (int > 0, atau `null` untuk menghapus hadiah), `resync_members?` (bool, default `false`). Jika `resync_members: true` dan `level`/`required_points` ikut diubah, response memuat `resync: { evaluated, changed }`. Evaluasi ulang hanya **menaikkan** tier |
 | DELETE | `/delete/:id` **[NEW]** | `data`: tier + `affected_members` + `warning` (null jika tidak ada member). `message` berisi warning bila ada member terdampak (member jadi tanpa tier) |
 
 ## Memberships — `/admin/membership`
@@ -197,6 +197,7 @@ Pengingat dibuat oleh cron harian (di Vercel: antara 08:00–08:59 WIB lewat `GE
 | `OUTPATIENT_CONTROL` | H-3 sebelum `next_due_date` record `RAWAT_JALAN`. Hanya berlaku jika itu kunjungan klinis (`RAWAT_JALAN`/`RAWAT_INAP`) **terakhir** pet |
 | `POST_INPATIENT_CONTROL` | H-3 sebelum `next_due_date` dari rawat inap, **setelah pet pulang** (`discharged_at` terisi di salah satu record masa rawat itu). Jadwal diambil dari record `RAWAT_INAP` terakhir yang punya `next_due_date`. Batal jika pet sudah datang rawat jalan atau dirawat inap lagi |
 | `GROOMING_REMINDER` | H-3 sebelum `next_due_date` record `GROOMING` **terakhir** pet |
+| `PET_BIRTHDAY` | Hari ulang tahun pet (`birth_date`, hari kalender WIB), usia minimal 1 tahun. Pet kelahiran 29 Februari dirayakan 28 Februari di tahun biasa. Berjalan antara 00:00–00:59 WIB lewat `GET /cron/pet-birthdays`, dengan penyusulan sampai 2 hari jika satu hari terlewat. Sekali per pet per tahun. Jika tier pemilik punya `pet_birthday_gift_points`, poin hadiah ditambahkan ke akun pemilik pada transaksi yang sama (tipe `ADJUSTMENT`, deskripsi `Pet birthday gift: <nama> (<tahun>)`) dan **tidak dihitung ke kenaikan tier** |
 | `MANUAL` | Dibuat admin. `petId` dan `pet` bernilai `null`; `created_at` = `scheduled_at` (waktu kirim) |
 
 **Sekali kirim:** unik per `(petId, category, target_due_date)`. Notifikasi yang sama tidak muncul lagi selama jadwal tidak berubah; rekam medis baru yang menggeser jadwal memunculkan notifikasi baru. Vaksin yang jatuh tempo di hari yang sama untuk pet yang sama digabung menjadi satu notifikasi.

@@ -8,6 +8,9 @@ export interface PointsChangeInput {
   type: PointTransactionType;
   description?: string;
   referenceId?: string;
+  // false keeps the points out of seasonal_points, so a gift cannot raise the tier.
+  // Defaults to true: earned points count.
+  countForTier?: boolean;
 }
 
 export interface PointsChangeResult {
@@ -19,7 +22,7 @@ export interface PointsChangeResult {
 
 /**
  * Atomically applies a points change. Must run inside the caller's transaction:
- *  1. increments points (and seasonal_points when amount > 0),
+ *  1. increments points (and seasonal_points when amount > 0 and countForTier),
  *  2. rejects (rolling back) if the balance would go negative,
  *  3. writes the points_history ledger row,
  *  4. re-evaluates the tier.
@@ -28,7 +31,7 @@ export const applyPointsChange = async (
   tx: Prisma.TransactionClient,
   input: PointsChangeInput,
 ): Promise<PointsChangeResult> => {
-  const { membershipId, amount, type, description, referenceId } = input;
+  const { membershipId, amount, type, description, referenceId, countForTier = true } = input;
 
   if (!Number.isInteger(amount) || amount === 0) {
     throw new BadRequestException('Amount must be a non-zero integer');
@@ -47,7 +50,7 @@ export const applyPointsChange = async (
     where: { id: membershipId },
     data: {
       points: { increment: amount },
-      ...(amount > 0 ? { seasonal_points: { increment: amount } } : {}),
+      ...(amount > 0 && countForTier ? { seasonal_points: { increment: amount } } : {}),
     },
     select: { points: true, seasonal_points: true },
   });

@@ -7,7 +7,8 @@ export const JCreateTierJob = async (
   body: CCreateTierDto,
 ): Promise<CreateTierResponse> => {
   try {
-    const { name, description, level, required_points, benefits } = body;
+    const { name, description, level, required_points, benefits, pet_birthday_gift_points } =
+      body;
 
     const tier = await prisma.tiers.create({
       data: {
@@ -16,6 +17,7 @@ export const JCreateTierJob = async (
         level,
         required_points,
         benefits: benefits as Prisma.InputJsonValue | undefined,
+        pet_birthday_gift_points,
       },
     });
 

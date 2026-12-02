@@ -77,6 +77,7 @@ enum NotificationCategory {
   OUTPATIENT_CONTROL    // H-3 before the next_due_date of a RAWAT_JALAN visit
   POST_INPATIENT_CONTROL // H-3 before the control date after a RAWAT_INAP discharge
   GROOMING_REMINDER     // H-3 before the next_due_date of the latest GROOMING record
+  PET_BIRTHDAY          // On a pet's birthday, with the tier gift when there is one
 }
 
 enum PointTransactionType {
@@ -196,6 +197,7 @@ model tiers {
   level            Int                       @unique
   required_points  Int                       @default(0)
   benefits         Json?                     // Structured list of tier benefits
+  pet_birthday_gift_points Int?              // Points given on a pet's birthday; null = no gift
   created_at       DateTime                  @default(now())
   updated_at       DateTime                  @updatedAt
   memberships      membership[]

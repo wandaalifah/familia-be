@@ -15,6 +15,9 @@ const SECRET = 'test-cron-secret-0123456789';
 describe('cron endpoints', () => {
   let app: INestApplication;
   const runReminders = jest.fn().mockResolvedValue({ planned: 2, created: 1 });
+  const runPetBirthdays = jest
+    .fn()
+    .mockResolvedValue({ celebrated: 1, gifted: 1, skipped: 0, failed: 0 });
   const resetSeasonal = jest
     .fn()
     .mockResolvedValue({ season_year: 2026, reset_count: 3, demoted_count: 1 });
@@ -25,7 +28,7 @@ describe('cron endpoints', () => {
       controllers: [CronController],
       providers: [
         CronSecretGuard,
-        { provide: NotificationService, useValue: { runReminders } },
+        { provide: NotificationService, useValue: { runReminders, runPetBirthdays } },
         { provide: PointsService, useValue: { resetSeasonal } },
       ],
     }).compile();
@@ -88,6 +91,14 @@ describe('cron endpoints', () => {
     expect(resetSeasonal).toHaveBeenCalledWith(2026);
   });
 
+  it('runs the pet birthday job with the right secret', async () => {
+    const response = await call('/cron/pet-birthdays', `Bearer ${SECRET}`).expect(200);
+
+    expect(response.body.data).toEqual({ celebrated: 1, gifted: 1, skipped: 0, failed: 0 });
+    expect(runPetBirthdays).toHaveBeenCalledTimes(1);
+    await call('/cron/pet-birthdays').expect(401);
+  });
+
   it('does nothing when called outside the year-end window', async () => {
     jest.useFakeTimers({ now: new Date('2026-12-01T03:00:00Z'), doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'clearTimeout'] });
 
@@ -133,7 +144,9 @@ describe('vercel.json', () => {
   it('schedules only routes that exist', () => {
     const paths = new Set(crons.map((cron: { path: string }) => cron.path));
 
-    expect(paths).toEqual(new Set(['/cron/daily-reminders', '/cron/seasonal-reset']));
+    expect(paths).toEqual(
+      new Set(['/cron/daily-reminders', '/cron/pet-birthdays', '/cron/seasonal-reset']),
+    );
   });
 
   // Hobby rejects the deployment if an expression runs more than once a day

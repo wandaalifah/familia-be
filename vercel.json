@@ -2,6 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "crons": [
     { "path": "/cron/daily-reminders", "schedule": "0 1 * * *" },
+    { "path": "/cron/pet-birthdays", "schedule": "0 17 * * *" },
     { "path": "/cron/seasonal-reset", "schedule": "0 17 31 12 *" },
     { "path": "/cron/seasonal-reset", "schedule": "0 17 1 1 *" }
   ]

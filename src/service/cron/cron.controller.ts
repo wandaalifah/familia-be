@@ -24,6 +24,15 @@ export class CronController {
     return { status: true, message: 'Daily reminders done', data: result };
   }
 
+  @Get('/pet-birthdays')
+  async runPetBirthdays(): Promise<IGlobalResponseDto> {
+    const result = await this.notificationService.runPetBirthdays();
+    console.log(
+      `Cron pet-birthdays: ${result.celebrated} celebrated, ${result.gifted} gifted, ${result.skipped} skipped, ${result.failed} failed`,
+    );
+    return { status: true, message: 'Pet birthdays done', data: result };
+  }
+
   @Get('/seasonal-reset')
   async runSeasonalReset(): Promise<IGlobalResponseDto> {
     const seasonYear = getEndedSeasonYear();
