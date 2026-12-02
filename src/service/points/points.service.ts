@@ -27,5 +27,5 @@ export class PointsService {
     body: CAdjustPointsDto,
   ) => JAdjustPointsJob(this.prisma, body);
 
-  resetSeasonal = () => JResetSeasonalJob(this.prisma);
+  resetSeasonal = (seasonYear?: number) => JResetSeasonalJob(this.prisma, seasonYear);
 }

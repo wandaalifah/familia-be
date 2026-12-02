@@ -184,7 +184,7 @@ Item: `{ id, pet_id, pet_name, groomer_name, date, grade, mood, conditions: { ea
 
 ## Notifications — pengingat otomatis
 
-Pengingat dibuat oleh cron harian (08:00 WIB), disimpan di `notification_history`, dan dikirim **in-app** ke pemilik hewan. Item:
+Pengingat dibuat oleh cron harian (di Vercel: antara 08:00–08:59 WIB lewat `GET /cron/daily-reminders`; lihat `vercel.json`), disimpan di `notification_history`, dan dikirim **in-app** ke pemilik hewan. Item:
 `{ id, petId, userId, category, target_due_date, title, message, is_read, read_at, created_at, scheduled_at, broadcast_id, pet: { id, name, species } | null, users: { id, first_name, last_name, phone } }`.
 
 `category`:

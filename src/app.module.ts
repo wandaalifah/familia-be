@@ -17,6 +17,7 @@ import { MedicalHistoryModule } from './service/medical-history/medical-history.
 import { UserModule } from './service/user/user.module';
 import { NotificationModule } from './service/notification/notification.module';
 import { GroomingModule } from './service/grooming/grooming.module';
+import { CronModule } from './service/cron/cron.module';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { GroomingModule } from './service/grooming/grooming.module';
     UserModule,
     NotificationModule,
     GroomingModule,
+    CronModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
