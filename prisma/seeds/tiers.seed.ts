@@ -18,6 +18,8 @@ interface TierSeed {
   level: number;
   // Seasonal spend (IDR) needed to reach the tier; converted to points on seed
   min_spend_idr: number;
+  // Points given on a pet's birthday (1 point = Rp 100 of reward value)
+  pet_birthday_gift_points: number;
   benefits: TierBenefit[];
 }
 
@@ -104,6 +106,7 @@ export const TIER_SEEDS: TierSeed[] = [
     description: 'stay connected with your familia',
     level: 1,
     min_spend_idr: 0,
+    pet_birthday_gift_points: 150,
     benefits: BRONZE_BENEFITS,
   },
   {
@@ -111,6 +114,7 @@ export const TIER_SEEDS: TierSeed[] = [
     description: 'Get more from every visit',
     level: 2,
     min_spend_idr: 1_500_000,
+    pet_birthday_gift_points: 250,
     benefits: SILVER_BENEFITS,
   },
   {
@@ -118,6 +122,7 @@ export const TIER_SEEDS: TierSeed[] = [
     description: 'Our most valued familia',
     level: 3,
     min_spend_idr: 5_000_000,
+    pet_birthday_gift_points: 500,
     benefits: GOLD_BENEFITS,
   },
 ];
@@ -129,6 +134,7 @@ export async function seedTiers(prisma: PrismaClient): Promise<void> {
       description: tier.description,
       level: tier.level,
       required_points: billToPoints(tier.min_spend_idr),
+      pet_birthday_gift_points: tier.pet_birthday_gift_points,
       benefits: tier.benefits as unknown as Prisma.InputJsonValue,
     };
     await prisma.tiers.upsert({

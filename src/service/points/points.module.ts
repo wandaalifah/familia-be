@@ -6,5 +6,6 @@ import { PointsScheduler } from "./points.scheduler";
 @Module({
   controllers: [PointsController],
   providers: [PointsService, PointsScheduler],
+  exports: [PointsService],
 })
 export class PointsModule {}

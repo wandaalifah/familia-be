@@ -58,7 +58,7 @@ export const daysUntil = (target: Date, today: Date): number =>
 const isWithin = (days: number, window: DayWindow): boolean =>
   days >= window.minDays && days <= window.maxDays;
 
-const formatDate = (date: Date): string =>
+export const formatDate = (date: Date): string =>
   new Intl.DateTimeFormat('id-ID', {
     timeZone: REMINDER_TIME_ZONE,
     day: 'numeric',

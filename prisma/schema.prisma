@@ -20,10 +20,64 @@ RAWAT_INAP
 RAWAT_JALAN
 }
 
+// Grooming report card checklists (one record can tick several)
+enum EarCondition {
+  CLEAN
+  HAIRY
+  WAXY
+  DIRTY
+  SEE_VET
+}
+
+enum CoatCondition {
+  SILKY_SMOOTH
+  DRY
+  GREASY
+  TANGLED
+  MATTED
+}
+
+enum EyeCondition {
+  PERFECT
+  LITTLE_IRRITATED
+  GOOPY
+  SEE_VET
+}
+
+enum NailCondition {
+  PERFECT
+  LONG
+  SHARP
+  OTHER
+}
+
+enum TeethCondition {
+  PERFECT
+  LITTLE_TARTAR
+  SEE_VET
+}
+
+enum GroomingTreatment {
+  BATH
+  HAIRCUT
+  EAR_CLEANING
+  TEETH_BRUSHING
+  ANAL_GLAND_EXPRESSION
+  NAIL_TRIMMING
+  PAW_TRIM
+  VITAMIN
+  OTHER
+}
+
 enum NotificationCategory {
   PRE_VACCINE_DEWORMING // H-14 before a vaccine due date: deworming/flea must be given by H-7
   VACCINE_REMINDER      // H-7 before a vaccine due date
   DEWORMING_ROUTINE     // 30 days after the last DEWORMING record
+  MANUAL                // Written and scheduled by an admin
+  OUTPATIENT_CONTROL    // H-3 before the next_due_date of a RAWAT_JALAN visit
+  POST_INPATIENT_CONTROL // H-3 before the control date after a RAWAT_INAP discharge
+  GROOMING_REMINDER     // H-3 before the next_due_date of the latest GROOMING record
+  PET_BIRTHDAY          // On a pet's birthday, with the tier gift when there is one
 }
 
 enum PointTransactionType {
@@ -101,6 +155,7 @@ model medical_history {
   // --- Waktu & Tenaga Medis ---
   administered_at    DateTime          // Tanggal & Jam pemeriksaan / tanggal laporan harian rawat inap
   discharged_at      DateTime?         // Tanggal pulang (diisi pada record hari terakhir RAWAT_INAP)
+  discharge_notes    String?           // Catatan untuk pemilik saat pulang (hanya RAWAT_INAP)
   next_due_date      DateTime?         // Jadwal kontrol / vaksin berikutnya
   doctor_name        String?           // Dokter Penanggung Jawab (DPJP)
   medical_staff_name String?           // Petugas medis / dokter in-charge / paraf yang menginput data
@@ -108,8 +163,31 @@ model medical_history {
   created_at         DateTime          @default(now())
   updated_at         DateTime          @updatedAt
 
+  grooming_detail    grooming_detail?  // Report card, only when type == GROOMING
+
   @@index([petId])
   @@index([administered_at])
+}
+
+// Pet name, date and next appointment come from the parent medical_history record
+model grooming_detail {
+  id                         String              @id @default(uuid())
+  medical_historyId          String              @unique
+  medical_history            medical_history     @relation(fields: [medical_historyId], references: [id], onDelete: Cascade)
+  groomer_name               String
+  grade                      Int                 // 1-5, 5 is best
+  mood                       Int                 // 1-5, 5 is best
+  ears                       EarCondition[]
+  coat                       CoatCondition[]
+  eyes                       EyeCondition[]
+  nails                      NailCondition[]
+  nails_other                String?             // Required when nails includes OTHER
+  teeth                      TeethCondition[]
+  treatments                 GroomingTreatment[]
+  treatment_other            String?             // Required when treatments includes OTHER
+  recommended_interval_weeks Int?                // "We recommend grooming every n weeks"
+  created_at                 DateTime            @default(now())
+  updated_at                 DateTime            @updatedAt
 }
 
 model tiers {
@@ -119,6 +197,7 @@ model tiers {
   level            Int                       @unique
   required_points  Int                       @default(0)
   benefits         Json?                     // Structured list of tier benefits
+  pet_birthday_gift_points Int?              // Points given on a pet's birthday; null = no gift
   created_at       DateTime                  @default(now())
   updated_at       DateTime                  @updatedAt
   memberships      membership[]
@@ -185,8 +264,8 @@ model redemption_history {
 
 model notification_history {
   id              String               @id @default(uuid())
-  petId           String
-  pet             pet                  @relation(fields: [petId], references: [id], onDelete: Cascade)
+  petId           String?              // Null for MANUAL notifications
+  pet             pet?                 @relation(fields: [petId], references: [id], onDelete: Cascade)
   userId          String
   users           users                @relation(fields: [userId], references: [id], onDelete: Cascade)
   category        NotificationCategory
@@ -195,9 +274,12 @@ model notification_history {
   message         String
   is_read         Boolean              @default(false)
   read_at         DateTime?
-  created_at      DateTime             @default(now())
+  created_at      DateTime             @default(now()) // MANUAL: equals scheduled_at
+  scheduled_at    DateTime?            // MANUAL only: hidden from the customer until then
+  broadcast_id    String?              // Groups the rows of one MANUAL send
 
   // One reminder per pet + category + due date; a new due date (new record) re-arms it
   @@unique([petId, category, target_due_date])
   @@index([userId, is_read])
+  @@index([broadcast_id])
 }

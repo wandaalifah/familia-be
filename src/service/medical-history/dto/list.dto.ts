@@ -55,6 +55,7 @@ export type MedicalHistoryItem = Prisma.medical_historyGetPayload<{}>;
 
 const medicalHistoryWithPetArgs = Prisma.validator<Prisma.medical_historyDefaultArgs>()({
   include: {
+    grooming_detail: true,
     pet: {
       select: {
         id: true,

@@ -7,6 +7,7 @@ import { buildDateRange } from '../../../common/helpers/date-range';
 import { containsInsensitive } from '../../../common/helpers/filters';
 
 export const PET_WITH_OWNER_INCLUDE = {
+  grooming_detail: true,
   pet: {
     select: {
       id: true,

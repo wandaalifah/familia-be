@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { createZodDto } from 'nestjs-zod';
 
 export const loginSchema = z.object({
-  username: z.string().min(1),
+  username: z.string().trim().toLowerCase().min(1),
   password: z.string().min(1),
 });
 

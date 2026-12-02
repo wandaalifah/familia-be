@@ -11,6 +11,8 @@ import { CUpdateMedicalHistoryDto } from "./dto/update.dto";
 import { JGetMedicalHistoryListJob } from "./jobs/list.job";
 import { JGetMedicalHistoryDetailJob } from "./jobs/detail.job";
 import { JCreateMedicalHistoryJob } from "./jobs/create.job";
+import { CCreateMedicalHistoryBatchDto } from "./dto/create-batch.dto";
+import { JCreateMedicalHistoryBatchJob } from "./jobs/create-batch.job";
 import { JUpdateMedicalHistoryJob } from "./jobs/update.job";
 import { JDeleteMedicalHistoryJob } from "./jobs/delete.job";
 
@@ -44,6 +46,10 @@ export class MedicalHistoryService {
   createMedicalHistory = (
     body: CCreateMedicalHistoryDto,
   ) => JCreateMedicalHistoryJob(this.prisma, body);
+
+  createMedicalHistoryBatch = (
+    body: CCreateMedicalHistoryBatchDto,
+  ) => JCreateMedicalHistoryBatchJob(this.prisma, body);
 
   updateMedicalHistory = (
     id: string,

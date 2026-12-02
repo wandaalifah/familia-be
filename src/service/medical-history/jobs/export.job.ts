@@ -36,6 +36,7 @@ const COLUMNS: ExcelColumn<MedicalHistoryWithPet>[] = [
   { header: 'Medical Staff', accessor: (row) => row.medical_staff_name },
   { header: 'Next Due', accessor: (row) => row.next_due_date },
   { header: 'Discharged At', accessor: (row) => row.discharged_at },
+  { header: 'Discharge Notes', accessor: (row) => row.discharge_notes },
 ];
 
 export const JExportMedicalHistoryJob = async (

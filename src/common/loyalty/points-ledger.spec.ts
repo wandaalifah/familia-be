@@ -92,6 +92,26 @@ describe('applyPointsChange', () => {
     expect(state).toMatchObject({ points: 120, seasonal_points: 200, tierId: 'silver' });
   });
 
+  it('can add points that do not count toward the tier', async () => {
+    const { tx, state, ledger, tierHistory } = createTx({
+      points: 50,
+      seasonal_points: 50,
+      tierId: 'bronze',
+    });
+
+    await applyPointsChange(tx, {
+      membershipId: 'm1',
+      amount: 600,
+      type: PointTransactionType.ADJUSTMENT,
+      countForTier: false,
+    });
+
+    // 600 would normally reach gold (500), but a gift must not move the member up
+    expect(state).toMatchObject({ points: 650, seasonal_points: 50, tierId: 'bronze' });
+    expect(ledger).toHaveLength(1);
+    expect(tierHistory).toHaveLength(0);
+  });
+
   it('throws when the balance would become negative', async () => {
     const { tx, ledger } = createTx({ points: 10, seasonal_points: 10, tierId: 'bronze' });
 

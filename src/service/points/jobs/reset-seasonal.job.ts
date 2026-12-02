@@ -17,6 +17,8 @@ export const getSeasonYear = (now: Date = new Date()): number =>
 // one tier level down (members already on the lowest tier, or without a tier, stay).
 // Idempotent per year: memberships already stamped with last_season_reset = this year
 // are skipped, so a repeated or concurrent run cannot demote anyone twice.
+// Members who joined after the season ended are left alone, so a late or repeated run
+// cannot demote someone who registered in the new year.
 // Each membership is processed in its own transaction so one failure cannot block the rest.
 export const JResetSeasonalJob = async (
   prisma: PrismaService,
@@ -32,6 +34,8 @@ export const JResetSeasonalJob = async (
     );
 
     const pendingFilter = {
+      // 00:00 on 1 January in Jakarta (UTC+7, no daylight saving)
+      created_at: { lt: new Date(`${seasonYear + 1}-01-01T00:00:00+07:00`) },
       OR: [{ last_season_reset: null }, { last_season_reset: { lt: seasonYear } }],
     };
 

@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { createZodDto } from 'nestjs-zod';
+import { emailSchema } from '../../../common/dto/email.dto';
 import { Prisma } from '@prisma/client';
 
 export const updateProfileSchema = z.object({
-  email: z.email().optional(),
+  email: emailSchema.optional(),
   phone: z.string().min(8).optional(),
   first_name: z.string().min(1).optional(),
   last_name: z.string().min(1).optional(),

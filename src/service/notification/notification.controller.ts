@@ -1,7 +1,8 @@
-import { Controller, Get, Param, Patch, Query, Request, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Request, UseGuards } from "@nestjs/common";
 import { Role } from "@prisma/client";
 import { NotificationService } from "./notification.service";
 import { CGetNotificationListDto, CGetUserNotificationListDto } from "./dto/list.dto";
+import { CCreateNotificationDto } from "./dto/create.dto";
 import { JwtAuthGuard } from "../auth/guard/jwt-auth.guard";
 import { RolesGuard } from "../auth/guard/roles.guard";
 import { Roles } from "../auth/guard/roles.decorator";
@@ -24,6 +25,18 @@ export class AdminNotificationController {
       data: result.data,
       pagination: result.pagination,
     };
+  }
+
+  @Post('/create')
+  async createNotification(@Body() body: CCreateNotificationDto): Promise<IGlobalResponseDto> {
+    const result = await this.notificationService.createNotification(body);
+    return { status: true, message: 'Success create notification', data: result };
+  }
+
+  @Delete('/broadcast/:broadcastId')
+  async cancelBroadcast(@Param('broadcastId') broadcastId: string): Promise<IGlobalResponseDto> {
+    const result = await this.notificationService.cancelBroadcast(broadcastId);
+    return { status: true, message: 'Success cancel scheduled notification', data: result };
   }
 }
 

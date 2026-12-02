@@ -2,6 +2,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { MedicalRecordType, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { CUpdateMedicalHistoryDto, UpdateMedicalHistoryResponse } from '../dto/update.dto';
+import { daysUntil } from '../../notification/reminder-rules';
 import { assertVaccineAllowed, deriveNextDueDate, resolveDoseNumber } from '../vaccine-rules';
 
 type ExistingRecord = Prisma.medical_historyGetPayload<{}>;
@@ -40,8 +41,14 @@ const assertRecordRules = (
   if (type === MedicalRecordType.VACCINE && !vaccineName) {
     throw new BadRequestException('vaccine_name is required when type is VACCINE');
   }
+  if (body.grooming && type !== MedicalRecordType.GROOMING) {
+    throw new BadRequestException('grooming is only allowed when type is GROOMING');
+  }
   if (body.discharged_at && type !== MedicalRecordType.RAWAT_INAP) {
     throw new BadRequestException('discharged_at is only allowed when type is RAWAT_INAP');
+  }
+  if (body.discharge_notes && type !== MedicalRecordType.RAWAT_INAP) {
+    throw new BadRequestException('discharge_notes is only allowed when type is RAWAT_INAP');
   }
   // Evaluated on the resulting record: either date may come from the patch or the stored row
   const dischargedAt =
@@ -53,6 +60,17 @@ const assertRecordRules = (
     new Date(dischargedAt) < new Date(administeredAt)
   ) {
     throw new BadRequestException('discharged_at must not be earlier than administered_at');
+  }
+  // Only when either date is being changed, so unrelated edits of older records still work
+  const nextDueDate = body.next_due_date ?? existing.next_due_date;
+  if (
+    type === MedicalRecordType.RAWAT_INAP &&
+    touches(body, ['discharged_at', 'next_due_date']) &&
+    dischargedAt &&
+    nextDueDate &&
+    daysUntil(new Date(nextDueDate), new Date(dischargedAt)) < 0
+  ) {
+    throw new BadRequestException('next_due_date must not be earlier than discharged_at');
   }
   // Legacy records may hold a vaccine name outside the catalog; only re-validate
   // when the vaccine, the pet (species) or the type is actually being changed.
@@ -99,13 +117,27 @@ const resolveSchedule = async (
   return { doseNumber, nextDueDate };
 };
 
+// Saves the new report card, or drops a stale one when the record stops being GROOMING
+const resolveGroomingWrite = (
+  type: MedicalRecordType,
+  grooming: CUpdateMedicalHistoryDto['grooming'],
+  hasStoredReport: boolean,
+): Prisma.grooming_detailUpdateOneWithoutMedical_historyNestedInput | undefined => {
+  if (grooming) return { upsert: { create: grooming, update: grooming } };
+  if (hasStoredReport && type !== MedicalRecordType.GROOMING) return { delete: true };
+  return undefined;
+};
+
 export const JUpdateMedicalHistoryJob = async (
   prisma: PrismaService,
   id: string,
   body: CUpdateMedicalHistoryDto,
 ): Promise<UpdateMedicalHistoryResponse> => {
   try {
-    const existing = await prisma.medical_history.findUnique({ where: { id } });
+    const existing = await prisma.medical_history.findUnique({
+      where: { id },
+      include: { grooming_detail: { select: { id: true } } },
+    });
     if (!existing) {
       throw new NotFoundException('Medical history not found');
     }
@@ -123,17 +155,23 @@ export const JUpdateMedicalHistoryJob = async (
 
     const type = body.type ?? existing.type;
     const isVaccine = type === MedicalRecordType.VACCINE;
+    const { grooming, ...fields } = body;
+    const groomingWrite = resolveGroomingWrite(type, grooming, Boolean(existing.grooming_detail));
 
     return await prisma.medical_history.update({
       where: { id },
       data: {
-        ...body,
+        ...fields,
+        ...(groomingWrite ? { grooming_detail: groomingWrite } : {}),
         vaccine_name: isVaccine ? (body.vaccine_name ?? existing.vaccine_name) : null,
         dose_number: doseNumber,
         ...(nextDueDate === undefined ? {} : { next_due_date: nextDueDate }),
-        // Leaving RAWAT_INAP clears any stale discharge date
-        ...(type === MedicalRecordType.RAWAT_INAP ? {} : { discharged_at: null }),
+        // Leaving RAWAT_INAP clears any stale discharge data
+        ...(type === MedicalRecordType.RAWAT_INAP
+          ? {}
+          : { discharged_at: null, discharge_notes: null }),
       },
+      include: { grooming_detail: true },
     });
   } catch (error) {
     console.error('Error in JUpdateMedicalHistoryJob:', error);

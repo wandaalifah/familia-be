@@ -8,6 +8,10 @@ import {
   JMarkNotificationReadJob,
 } from "./jobs/read.job";
 import { JRunRemindersJob } from "./jobs/run-reminders.job";
+import { CCreateNotificationDto } from "./dto/create.dto";
+import { JCreateNotificationJob } from "./jobs/create.job";
+import { JRunPetBirthdaysJob } from "./jobs/pet-birthday.job";
+import { JCancelBroadcastJob } from "./jobs/cancel-broadcast.job";
 
 @Injectable()
 export class NotificationService {
@@ -36,4 +40,14 @@ export class NotificationService {
   ) => JMarkAllNotificationsReadJob(this.prisma, userId);
 
   runReminders = (now?: Date) => JRunRemindersJob(this.prisma, now);
+
+  runPetBirthdays = (now?: Date) => JRunPetBirthdaysJob(this.prisma, now);
+
+  createNotification = (
+    body: CCreateNotificationDto,
+  ) => JCreateNotificationJob(this.prisma, body);
+
+  cancelBroadcast = (
+    broadcastId: string,
+  ) => JCancelBroadcastJob(this.prisma, broadcastId);
 }

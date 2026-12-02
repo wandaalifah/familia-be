@@ -16,6 +16,9 @@ export const listNotificationSchema = globalPaginationQuerySchema.extend({
   is_read: booleanQuerySchema.optional(),
   petId: z.string().optional(),
   userId: z.string().optional(),
+  broadcast_id: z.string().optional(),
+  // SCHEDULED = not due yet, SENT = visible to the customer
+  status: z.enum(['SCHEDULED', 'SENT']).optional(),
   startDate: dateQuerySchema.optional(),
   endDate: dateQuerySchema.optional(),
 });

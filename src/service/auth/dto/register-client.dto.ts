@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { createZodDto } from 'nestjs-zod';
+import { emailSchema } from '../../../common/dto/email.dto';
 import { Prisma } from '@prisma/client';
 
 export const registerClientSchema = z.object({
-  email: z.email(),
+  email: emailSchema,
   password: z.string().min(6),
   phone: z.string().min(8),
   first_name: z.string().min(1),
