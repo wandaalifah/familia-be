@@ -4,6 +4,7 @@ import { CExportMedicalHistoryDto, CGetMedicalHistoryListDto, CGetUpcomingDuesDt
 import type { Response } from "express";
 import { xlsxFileResponse } from "../../common/helpers/xlsx-response";
 import { CCreateMedicalHistoryDto } from "./dto/create.dto";
+import { CCreateMedicalHistoryBatchDto } from "./dto/create-batch.dto";
 import { CGetVaccinesDto } from "./dto/vaccines.dto";
 import { CUpdateMedicalHistoryDto } from "./dto/update.dto";
 import { JwtAuthGuard } from "../auth/guard/jwt-auth.guard";
@@ -85,6 +86,19 @@ export class MedicalHistoryController {
     return {
       status: true,
       message: 'Success create medical history',
+      data: result,
+    };
+  }
+
+  // All records are saved together or not at all; each record carries its own petId
+  @Post('/create-batch')
+  async createMedicalHistoryBatch(
+    @Body() body: CCreateMedicalHistoryBatchDto,
+  ): Promise<IGlobalResponseDto> {
+    const result = await this.medicalHistoryService.createMedicalHistoryBatch(body);
+    return {
+      status: true,
+      message: 'Success create medical history batch',
       data: result,
     };
   }
