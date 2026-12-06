@@ -2,15 +2,15 @@
 
 Kontrak endpoint untuk portal member (`familia-web-fe`, folder `app/(member)`: `/profile`, `/pets`, `/coupons`, `/history`, plus banner dan header). Acuan kode: branch `development` setelah merge PR #3 dan #5.
 
-**Status di FE saat ini:** hanya halaman **profil** yang sudah memanggil API. Daftar anabul, rekam medis, vaksin, kupon, saldo poin, dan riwayat poin masih memakai data mock di `src/store/member/membership.ts`. Dokumen ini menjadi acuan untuk menggantinya.
+**Status di FE saat ini:** hanya halaman **profil** yang sudah memanggil API. Daftar anabul, rekam medis, vaksin, kupon, saldo poin, dan riwayat poin masih memakai data mock di `src/store/member/membership.ts`. Endpoint di bawah sudah diimplementasikan di BE (branch `feat/member-api`) dan siap menggantikan mock tersebut.
 
 **Penanda status**
 
 | Penanda | Arti |
 |---|---|
-| **[ADA]** | Sudah ada di BE, bentuk response di bawah sesuai kode |
-| **[UBAH]** | Sudah ada, tetapi bentuknya diusulkan berubah (lihat catatan) |
-| **[USULAN]** | Belum ada di BE; ini kontrak target untuk diimplementasikan |
+| **[ADA]** | Sudah ada sebelumnya dan tidak berubah |
+| **[CHG]** | Sudah ada, bentuk response **berubah** di branch ini |
+| **[BARU]** | Endpoint baru di branch ini |
 
 ## Ringkasan
 
@@ -18,15 +18,15 @@ Kontrak endpoint untuk portal member (`familia-web-fe`, folder `app/(member)`: `
 |---|---|---|---|
 | Detail profil | `GET /user/profile` | [ADA] | sudah dipakai |
 | Ubah profil | `PATCH /user/profile` | [ADA] | sudah dipakai |
-| Jumlah poin + progres tier | `GET /user/points` | [USULAN] | `user.points`, `tier`, `nextTier*` |
+| Jumlah poin + progres tier | `GET /user/points` | [BARU] | `user.points`, `tier`, `nextTier*` |
 | Riwayat poin | `GET /user/points/history` | [ADA] | `historyLedger` |
-| Daftar anabul | `GET /user/pets` | [UBAH] | `pets` |
-| Detail satu anabul | `GET /user/pets/:id` | [USULAN] | |
-| Rekam medis anabul | `GET /user/pets/:id/medical-records` | [USULAN] | `pet.medicalHistory` |
-| Jadwal vaksin anabul | `GET /user/pets/:id/vaccines` | [USULAN] | `pet.vaccines` |
+| Daftar anabul | `GET /user/pets` | [CHG] | `pets` |
+| Detail satu anabul | `GET /user/pets/:id` | [BARU] | |
+| Rekam medis anabul | `GET /user/pets/:id/medical-records` | [BARU] | `pet.medicalHistory` |
+| Jadwal vaksin anabul | `GET /user/pets/:id/vaccines` | [BARU] | `pet.vaccines` |
 | Rapot grooming | `GET /user/grooming-reports/list`, `/detail/:id` | [ADA] | |
-| Kupon yang bisa ditukar | `GET /user/coupons` | [USULAN] | `coupons` |
-| Tukar kupon | `POST /user/coupons/:id/redeem` | [USULAN] | `redeemCoupon` |
+| Kupon yang bisa ditukar | `GET /user/coupons` | [BARU] | `coupons` |
+| Tukar kupon | `POST /user/coupons/:id/redeem` | [BARU] | `redeemCoupon` |
 
 ## Konvensi umum
 
@@ -87,7 +87,7 @@ Aturan bisnis yang berdampak ke UI:
 - Tier hanya naik otomatis; turun hanya lewat reset tahunan 31 Desember (detail di dokumen admin).
 - **Progres menuju tier berikutnya harus dihitung dari `seasonal_points`.** Mock FE sekarang memakai `points / nextTierPoints`, yang salah: progres akan mundur setelah menukar kupon.
 
-### `GET /user/points` [USULAN]
+### `GET /user/points` [BARU]
 
 Ringkasan poin, tier, dan progres. Menggantikan `user.points`, `user.tier`, `nextTierPoints`, `nextTierName` di banner.
 
@@ -113,7 +113,7 @@ Ringkasan poin, tier, dan progres. Menggantikan `user.points`, `user.tier`, `nex
 
 - `tier` = `null` jika belum punya tier. `next_tier` = `null` jika sudah di tier tertinggi (maka `progress_percent` = 100).
 - `next_tier` = tier dengan `level` terkecil di atas level saat ini. `points_needed` = `next_tier.required_points - seasonal_points` (minimal 0).
-- `progress_percent` = `(seasonal_points - tier.required_points) / (next_tier.required_points - tier.required_points) × 100`, dibatasi 0–100 (jika belum punya tier, `tier.required_points` dianggap 0).
+- `progress_percent` = `(seasonal_points - tier.required_points) / (next_tier.required_points - tier.required_points) × 100`, dibatasi 0–100 dan **dibulatkan ke bawah**, jadi 100 hanya muncul jika tier berikutnya benar-benar tercapai (mis. 999 dari 1000 poin = 99). Jika belum punya tier, `tier.required_points` dianggap 0.
 - `summary` memakai definisi yang sama dengan `summary` di `GET /admin/points/history`: `earned` = total `EARNED`, `redeemed` = nilai absolut total `REDEEMED`, `adjustment` = total `ADJUSTMENT`, `net_change` = `earned - redeemed + adjustment`.
 - `404 Membership not found` jika belum punya membership.
 
@@ -150,13 +150,13 @@ Item:
 
 ## 3. Anabul dan rekam medis
 
-Anabul yang dihapus (soft delete) tidak pernah muncul. Medical record hanya milik anabul customer itu.
+Anabul yang dihapus (soft delete) tidak pernah muncul, juga lewat `:id` (hasilnya `404`). Medical record hanya milik anabul customer itu.
 
-### `GET /user/pets` [UBAH]
+### `GET /user/pets` [CHG]
 
-**Sekarang [ADA]:** mengembalikan array semua pet aktif (terbaru dibuat di atas), tiap pet berisi kolom mentah (`id, userId, name, species, breed, birth_date, is_neutered, avatar, created_at, updated_at, deleted_at`) **ditambah seluruh `medical_history` tanpa batas dan tanpa pagination**. Ukuran response tumbuh seiring jumlah kunjungan.
+**Sebelumnya:** mengembalikan array semua pet aktif, tiap pet berisi kolom mentah (`id, userId, name, species, breed, birth_date, is_neutered, avatar, created_at, updated_at, deleted_at`) **ditambah seluruh `medical_history` tanpa batas dan tanpa pagination**. Ukuran response tumbuh seiring jumlah kunjungan.
 
-**Usulan:** daftar ringkas tanpa rekam medis; rekam medis diambil per anabul lewat endpoint di bawah. Tanpa pagination (jumlah anabul per customer kecil), urut `created_at` terbaru.
+**Sekarang:** daftar ringkas tanpa rekam medis; rekam medis diambil per anabul lewat endpoint di bawah. Tanpa pagination (jumlah anabul per customer kecil), urut `created_at` terbaru.
 
 Item:
 
@@ -177,13 +177,13 @@ Item:
 - `last_visit_at` = `administered_at` record terbaru (`null` jika belum ada). `latest_weight` = `weight` dari record terbaru yang mengisinya (`null` jika tidak ada).
 - `records_count` = semua medical record. `vaccines_count` = record bertipe `VACCINE`. Keduanya untuk label tombol di kartu ("Lihat Riwayat Medis (N)", "Jadwal Vaksinasi (N)").
 - `userId` dan `deleted_at` tidak dikirim lagi.
-- Perubahan ini **breaking** untuk siapa pun yang membaca `medical_history` dari `/user/pets`. FE belum memakainya (masih mock), jadi aman diubah sekarang.
+- Perubahan ini **breaking** untuk siapa pun yang membaca `medical_history` dari `/user/pets`. FE belum memakainya (masih mock), jadi aman.
 
-### `GET /user/pets/:id` [USULAN]
+### `GET /user/pets/:id` [BARU]
 
 Satu anabul, bentuk sama dengan item daftar. `404` jika tidak ada atau milik customer lain.
 
-### `GET /user/pets/:id/medical-records` [USULAN]
+### `GET /user/pets/:id/medical-records` [BARU]
 
 Riwayat medis satu anabul, terbaru dulu.
 
@@ -215,6 +215,8 @@ Item:
 - `has_grooming_report` = `true` untuk record `GROOMING` yang punya rapot. Rapot lengkapnya lewat `GET /user/grooming-reports/detail/:id` (`id` = id medical record ini), sehingga bentuk rapot tidak diulang di sini.
 - `404` jika pet tidak ada atau milik customer lain.
 
+Urutan stabil: `administered_at`, lalu `id` sebagai pemisah, sehingga baris dengan waktu sama tidak berulang atau hilang antar halaman.
+
 **Pemetaan ke tampilan `PetDetailModal`:**
 
 | Tampilan FE (mock `IMedicalRecord`) | Field API |
@@ -236,9 +238,9 @@ Item:
 
 Setiap record `RAWAT_INAP` adalah satu hari laporan. "Update rawat inap" ditampilkan dari record bertipe `RAWAT_INAP`, urut `administered_at`.
 
-### `GET /user/pets/:id/vaccines` [USULAN]
+### `GET /user/pets/:id/vaccines` [BARU]
 
-Riwayat dan jadwal vaksin satu anabul (record bertipe `VACCINE`), terbaru dulu. Tanpa pagination.
+Riwayat dan jadwal vaksin satu anabul (record bertipe `VACCINE`), terbaru dulu. Tanpa pagination, dibatasi **200 record terbaru**. Record vaksin tanpa nama dihitung sendiri-sendiri (tidak saling menggantikan).
 
 Item:
 
@@ -254,11 +256,11 @@ Item:
 }
 ```
 
-`status` dihitung server per `vaccine_name`:
+`status` dihitung server per `vaccine_name` (huruf besar/kecil dan spasi di tepi diabaikan). "Hari ini" dihitung per hari kalender di zona `Asia/Jakarta`:
 
 | Nilai | Aturan |
 |---|---|
-| `COMPLETED` | bukan dosis terbaru untuk vaksin itu (sudah dilanjutkan dosis berikutnya) |
+| `COMPLETED` | bukan dosis terbaru untuk vaksin itu (sudah dilanjutkan dosis berikutnya), atau dosis terbaru tanpa `next_due_date` |
 | `UPCOMING` | dosis terbaru, `next_due_date` hari ini atau di masa depan |
 | `OVERDUE` | dosis terbaru, `next_due_date` sudah lewat |
 
@@ -266,11 +268,11 @@ Item:
 
 ## 4. Kupon
 
-Saat ini BE hanya punya endpoint kupon untuk ADMIN (`/admin/reward/*`, termasuk penukaran atas nama customer). **Belum ada endpoint customer**, sehingga dua endpoint di bawah baru semua.
+Sebelumnya BE hanya punya endpoint kupon untuk ADMIN (`/admin/reward/*`, termasuk penukaran atas nama customer). Dua endpoint customer di bawah adalah tambahan baru.
 
 Data kupon di BE: `id`, `title`, `description`, `points_cost`, `created_at`. Tidak ada status aktif, stok, atau masa berlaku. Setiap kupon yang ada bisa ditukar selama saldo cukup.
 
-### `GET /user/coupons` [USULAN]
+### `GET /user/coupons` [BARU]
 
 Daftar kupon yang bisa ditukar, lengkap dengan status cukup-tidaknya saldo customer.
 
@@ -293,7 +295,7 @@ Item:
 - Tanpa membership: daftar tetap dikirim, semua `can_redeem = false`.
 - Saldo untuk header ("Saldo Poin Aktif") diambil dari `GET /user/points`. Setelah penukaran, FE me-refetch kedua query.
 
-### `POST /user/coupons/:id/redeem` [USULAN]
+### `POST /user/coupons/:id/redeem` [BARU]
 
 Tukar kupon dengan poin milik sendiri. Tanpa body (`userId` diambil dari token).
 

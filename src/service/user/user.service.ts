@@ -6,6 +6,14 @@ import { JGetProfileJob } from "./jobs/get-profile.job";
 import { JGetUserPetsJob } from "./jobs/get-pets.job";
 import { JGetUserPointsHistoryJob } from "./jobs/get-points-history.job";
 import { CGetUserPointsHistoryDto } from "./dto/get-points-history.dto";
+import { JGetUserPointsSummaryJob } from "./jobs/get-points-summary.job";
+import { JGetUserPetDetailJob } from "./jobs/get-pet-detail.job";
+import { JGetUserPetMedicalRecordsJob } from "./jobs/get-pet-medical-records.job";
+import { CGetUserPetMedicalRecordsDto } from "./dto/get-pet-medical-records.dto";
+import { JGetUserPetVaccinesJob } from "./jobs/get-pet-vaccines.job";
+import { JGetUserCouponsJob } from "./jobs/get-coupons.job";
+import { JRedeemUserCouponJob } from "./jobs/redeem-coupon.job";
+import { CGetUserCouponsDto } from "./dto/get-coupons.dto";
 
 @Injectable()
 export class UserService {
@@ -14,6 +22,36 @@ export class UserService {
   getProfile = (userId: string) => JGetProfileJob(this.prisma, userId);
 
   getUserPets = (userId: string) => JGetUserPetsJob(this.prisma, userId);
+
+  getUserPetDetail = (
+    userId: string,
+    petId: string,
+  ) => JGetUserPetDetailJob(this.prisma, userId, petId);
+
+  getUserPetMedicalRecords = (
+    userId: string,
+    petId: string,
+    query: CGetUserPetMedicalRecordsDto,
+  ) => JGetUserPetMedicalRecordsJob(this.prisma, userId, petId, query);
+
+  getUserPetVaccines = (
+    userId: string,
+    petId: string,
+  ) => JGetUserPetVaccinesJob(this.prisma, userId, petId);
+
+  getUserPointsSummary = (
+    userId: string,
+  ) => JGetUserPointsSummaryJob(this.prisma, userId);
+
+  getUserCoupons = (
+    userId: string,
+    query: CGetUserCouponsDto,
+  ) => JGetUserCouponsJob(this.prisma, userId, query);
+
+  redeemUserCoupon = (
+    userId: string,
+    couponId: string,
+  ) => JRedeemUserCouponJob(this.prisma, userId, couponId);
 
   getUserPointsHistory = (
     userId: string,
