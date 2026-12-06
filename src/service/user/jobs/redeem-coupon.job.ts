@@ -15,6 +15,8 @@ export const JRedeemUserCouponJob = async (
     return {
       redemption: {
         id: redemption.id,
+        code: redemption.code,
+        status: redemption.status,
         points_spent: redemption.points_spent,
         created_at: redemption.created_at,
         couponId: redemption.couponId,

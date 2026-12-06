@@ -27,6 +27,7 @@ Kontrak endpoint untuk portal member (`familia-web-fe`, folder `app/(member)`: `
 | Rapot grooming | `GET /user/grooming-reports/list`, `/detail/:id` | [ADA] | |
 | Kupon yang bisa ditukar | `GET /user/coupons` | [BARU] | `coupons` |
 | Tukar kupon | `POST /user/coupons/:id/redeem` | [BARU] | `redeemCoupon` |
+| Kupon saya (kode untuk kasir) | `GET /user/redemptions` | [BARU] | `myVouchers` |
 
 ## Konvensi umum
 
@@ -268,13 +269,15 @@ Item:
 
 ## 4. Kupon
 
+**Alur:** (1) admin menyusun daftar kupon yang bisa ditukar dan menyalakannya (`is_active`); (2) customer menukar kupon sesuai poin yang dimiliki dan mendapat **voucher** berkode; (3) customer menunjukkan kode itu ke kasir, dan admin menandai voucher `USED`. Voucher tidak punya masa berlaku. Sisi admin (mencari kode dan menandai `USED`) ada di [api-contract-admin.md](./api-contract-admin.md#coupons--adminreward).
+
 Sebelumnya BE hanya punya endpoint kupon untuk ADMIN (`/admin/reward/*`, termasuk penukaran atas nama customer). Dua endpoint customer di bawah adalah tambahan baru.
 
 Data kupon di BE: `id`, `title`, `description`, `points_cost`, `created_at`. Tidak ada status aktif, stok, atau masa berlaku. Setiap kupon yang ada bisa ditukar selama saldo cukup.
 
 ### `GET /user/coupons` [BARU]
 
-Daftar kupon yang bisa ditukar, lengkap dengan status cukup-tidaknya saldo customer.
+Daftar kupon yang bisa ditukar, lengkap dengan status cukup-tidaknya saldo customer. **Hanya kupon aktif** yang tampil; kupon yang dimatikan admin tidak muncul dan tidak bisa ditukar.
 
 Query: `page` (default 1), `limit` (1–100, default 12), `sort_by` (`points_cost` \| `title` \| `created_at`, default `points_cost`), `sort_order` (default `asc`), `search` (judul/deskripsi), `redeemable_only` (`true` \| `false`, default `false`; `true` hanya menampilkan yang `can_redeem`).
 
@@ -304,7 +307,8 @@ Response `data`:
 ```json
 {
   "redemption": {
-    "id": "…", "points_spent": 250, "created_at": "2026-12-06T04:00:00.000Z",
+    "id": "…", "code": "FVC-7KQ2-M9XA", "status": "ACTIVE",
+    "points_spent": 250, "created_at": "2026-12-06T04:00:00.000Z",
     "couponId": "…", "coupon": { "id": "…", "title": "Voucher Pet Shop Rp 50.000", "points_cost": 250 }
   },
   "balance": { "points": 500, "seasonal_points": 620 }
@@ -315,8 +319,33 @@ Response `data`:
 |---|---|
 | `404` | kupon tidak ada, atau customer belum punya membership |
 | `400` | `Insufficient points balance` (saldo kurang) |
+| `400` | `Coupon is not available` (kupon dimatikan admin) |
 
-Satu transaksi atomik: catatan penukaran, pengurangan poin, dan baris riwayat poin `REDEEMED` (`reference_id` = id penukaran). Logikanya sama dengan `POST /admin/reward/redeem/:id`; endpoint ini memanggil job yang sama dengan `userId` dari token. Harga diambil dari kupon di server, bukan dari request, dan `seasonal_points` tidak berkurang.
+Satu transaksi atomik: catatan penukaran, pengurangan poin, dan baris riwayat poin `REDEEMED` (`reference_id` = id penukaran). Logikanya sama dengan `POST /admin/reward/redeem/:id`; endpoint ini memanggil job yang sama dengan `userId` dari token. Harga diambil dari kupon di server, bukan dari request, dan `seasonal_points` tidak berkurang. Hasilnya voucher `ACTIVE` dengan `code` unik (format `FVC-XXXX-XXXX`, tanpa huruf/angka yang mirip seperti `I`, `O`, `0`, `1`). **Tampilkan `code` ini ke customer**: itu yang diminta kasir.
+
+### `GET /user/redemptions` [BARU]
+
+"Kupon saya": kupon yang sudah ditukar customer, dengan kode yang ditunjukkan ke kasir.
+
+Query: `page` (default 1), `limit` (1–100, default 10), `status` (`ACTIVE` \| `USED`; tanpa `status` = semuanya). Urut terbaru dulu.
+
+Item:
+
+```json
+{
+  "id": "…",
+  "code": "FVC-7KQ2-M9XA",
+  "status": "ACTIVE",
+  "points_spent": 250,
+  "created_at": "2026-12-06T04:00:00.000Z",
+  "used_at": null,
+  "coupon": { "id": "…", "title": "Voucher Pet Shop Rp 50.000", "description": "…" }
+}
+```
+
+- `status = ACTIVE`: belum dipakai, tampilkan kodenya dengan jelas untuk ditunjukkan ke kasir. `USED`: sudah ditandai kasir pada `used_at`; tampilkan sebagai terpakai.
+- Penukaran lama (sebelum voucher ada) tidak punya kode dan **tidak ikut** di daftar ini.
+- Id admin yang menandai tidak dikirim ke customer.
 
 ## 5. Rapot grooming dan notifikasi (sudah ada)
 
@@ -339,7 +368,7 @@ Field berikut dipakai di tampilan mock tetapi tidak ada di database. Perlu keput
 | Kartu member, QR | `memberId` ("FVC-882910") | tidak ada kode member | pakai `membership.id` sementara, atau tambah `member_code` |
 | Banner, kartu ringkasan | `totalVisits` | tidak ada | turunan: jumlah medical record seluruh anabul, atau hapus |
 | Kupon | `category`, `badge`, `icon`, `expiryDays` | skema kupon hanya `title`, `description`, `points_cost` | tambah kolom bila memang dibutuhkan, atau hapus dari UI |
-| "Kupon Saya Terklaim", kupon aktif | `code`, `expiry`, `status` | `redemption_history` tidak punya kode, masa berlaku, atau status pakai | **di luar cakupan dokumen ini**; butuh desain tersendiri (kode voucher, kedaluwarsa, penandaan terpakai) |
+| "Kupon Saya Terklaim", kupon aktif | `code`, `status` | **tercakup** oleh `GET /user/redemptions` (`code`, `status`, `used_at`) | `expiry` (masa berlaku) sengaja tidak ada: voucher tidak kedaluwarsa |
 
 ## Perubahan yang dibutuhkan di FE
 

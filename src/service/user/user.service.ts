@@ -14,6 +14,8 @@ import { JGetUserPetVaccinesJob } from "./jobs/get-pet-vaccines.job";
 import { JGetUserCouponsJob } from "./jobs/get-coupons.job";
 import { JRedeemUserCouponJob } from "./jobs/redeem-coupon.job";
 import { CGetUserCouponsDto } from "./dto/get-coupons.dto";
+import { JGetUserRedemptionsJob } from "./jobs/get-redemptions.job";
+import { CGetUserRedemptionsDto } from "./dto/get-redemptions.dto";
 
 @Injectable()
 export class UserService {
@@ -47,6 +49,11 @@ export class UserService {
     userId: string,
     query: CGetUserCouponsDto,
   ) => JGetUserCouponsJob(this.prisma, userId, query);
+
+  getUserRedemptions = (
+    userId: string,
+    query: CGetUserRedemptionsDto,
+  ) => JGetUserRedemptionsJob(this.prisma, userId, query);
 
   redeemUserCoupon = (
     userId: string,

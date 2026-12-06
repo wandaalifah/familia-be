@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { RedemptionStatus } from '@prisma/client';
 import { createZodDto } from 'nestjs-zod';
 import { globalPaginationQuerySchema } from '../../../common/dto/pagination.dto';
 
@@ -30,6 +31,9 @@ export interface UserCouponItem {
 export interface UserRedeemCouponResponse {
   redemption: {
     id: string;
+    /** Shown at the cashier, where an admin marks the coupon as used. */
+    code: string;
+    status: RedemptionStatus;
     points_spent: number;
     created_at: Date;
     couponId: string;

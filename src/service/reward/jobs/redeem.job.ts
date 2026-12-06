@@ -1,16 +1,32 @@
-import { NotFoundException } from '@nestjs/common';
-import { PointTransactionType } from '@prisma/client';
+import { BadRequestException, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import { PointTransactionType, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { applyPointsChange, PointsChangeResult } from '../../../common/loyalty/points-ledger';
 import { CRedeemRewardDto, RedemptionItem } from '../dto/redeem.dto';
+import { generateRedemptionCode } from '../redemption-code';
 
 export interface RedeemRewardResponse {
-  redemption: RedemptionItem;
+  // A redemption made now always has its voucher code
+  redemption: Omit<RedemptionItem, 'code'> & { code: string };
   balance: Pick<PointsChangeResult, 'points' | 'seasonal_points'>;
 }
 
-// Admin-assisted redemption: one atomic transaction covering the redemption
-// record, the points deduction (rolled back if balance is insufficient) and the ledger entry.
+const MAX_CODE_ATTEMPTS = 5;
+
+// The code space is huge, so a clash is very unlikely; checking first keeps it from
+// aborting the transaction on the unique index.
+const issueUniqueCode = async (tx: Prisma.TransactionClient): Promise<string> => {
+  for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt += 1) {
+    const code = generateRedemptionCode();
+    const taken = await tx.redemption_history.findUnique({ where: { code }, select: { id: true } });
+    if (!taken) return code;
+  }
+  throw new InternalServerErrorException('Could not generate a unique voucher code, please try again');
+};
+
+// One atomic transaction covering the voucher, the points deduction (rolled back if the
+// balance is insufficient) and the ledger entry. The voucher starts ACTIVE: the customer shows
+// its code at the cashier, where an admin marks it USED.
 export const JRedeemRewardJob = async (
   prisma: PrismaService,
   couponId: string,
@@ -22,6 +38,9 @@ export const JRedeemRewardJob = async (
       if (!coupon) {
         throw new NotFoundException('Coupon not found');
       }
+      if (!coupon.is_active) {
+        throw new BadRequestException('Coupon is not available');
+      }
 
       const membership = await tx.membership.findFirst({
         where: { userId: body.userId, users: { deleted_at: null } },
@@ -31,8 +50,9 @@ export const JRedeemRewardJob = async (
         throw new NotFoundException('Membership not found for this customer');
       }
 
+      const code = await issueUniqueCode(tx);
       const redemption = await tx.redemption_history.create({
-        data: { userId: body.userId, couponId, points_spent: coupon.points_cost },
+        data: { userId: body.userId, couponId, points_spent: coupon.points_cost, code },
         include: {
           users: {
             select: { id: true, email: true, phone: true, first_name: true, last_name: true },
@@ -50,7 +70,7 @@ export const JRedeemRewardJob = async (
       });
 
       return {
-        redemption,
+        redemption: { ...redemption, code },
         balance: { points: change.points, seasonal_points: change.seasonal_points },
       };
     });

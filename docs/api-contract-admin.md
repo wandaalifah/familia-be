@@ -100,16 +100,28 @@ Response `/adjust`:
 
 ## Coupons — `/admin/reward`
 
+**Alur penukaran kupon** (berlaku sejak voucher bernomor kode diperkenalkan):
+
+1. Admin membuat daftar kupon yang bisa ditukar (`/create`, `/update/:id`). Hanya kupon **aktif** (`is_active = true`) yang tampil dan bisa ditukar customer. Kupon yang pernah ditukar tidak bisa dihapus (`409`), jadi matikan dengan `is_active: false`.
+2. Customer menukar kupon dengan poin miliknya (`POST /user/coupons/:id/redeem`, lihat [api-contract-member.md](./api-contract-member.md)). Hasilnya voucher berstatus `ACTIVE` dengan `code` unik, mis. `FVC-7KQ2-M9XA`.
+3. Customer menunjukkan kode itu ke kasir. Admin mencari kode (`GET /redemptions/code/:code`), memeriksa kupon dan customernya, lalu menandai **`USED`** (`PATCH /redemptions/:id/use`). Voucher yang sudah `USED` tidak bisa dipakai lagi (`409`).
+
+Kasir memakai role `ADMIN` yang sama; sistem mencatat admin yang menandai (`used_by`) dan waktunya (`used_at`). Voucher tidak punya masa berlaku. Penukaran lama (sebelum voucher ada) tidak punya `code`, tetap tercatat di riwayat tetapi tidak muncul di "kupon saya" customer dan tidak bisa ditandai `USED`.
+
+Bentuk voucher (item penukaran): `{ id, code, status, used_at, used_by, points_spent, created_at, userId, couponId, users: {...}, coupon: { id, title, points_cost } }`. `status`: `ACTIVE` \| `USED`. `used_by` = id admin.
+
 | Method | Path | |
 |---|---|---|
-| GET | `/list` **[CHG]** | Query: `page, limit, sort_by` (`created_at\|title\|points_cost`), `sort_order`, `search_by` (`title\|description`), `search`, `minCost`, `maxCost` (rentang `points_cost`). Item: coupon + `_count: { redemptions }` |
+| GET | `/list` **[CHG]** | Query: `page, limit, sort_by` (`created_at\|title\|points_cost`), `sort_order`, `search_by` (`title\|description`), `search`, `is_active` (`true`\|`false`, **baru**), `minCost`, `maxCost` (rentang `points_cost`). Item: coupon + `_count: { redemptions }` |
 | GET | `/export` **[NEW]** | Export `.xlsx` (`vet-clinic-coupons-*.xlsx`). Query: sama dengan `/list` tanpa `page`/`limit`. Kolom: Title, Description, Points Cost, Total Redemptions, Created At |
-| GET | `/redemptions/export` **[NEW]** | Export `.xlsx` (`vet-clinic-redemptions-*.xlsx`). Query: sama dengan `/redemptions` tanpa `page`/`limit`. Kolom: Date, Customer, Phone, Coupon, Points Spent |
+| GET | `/redemptions/export` **[NEW]** | Export `.xlsx` (`vet-clinic-redemptions-*.xlsx`). Query: sama dengan `/redemptions` tanpa `page`/`limit`. Kolom: Date, Customer, Phone, Coupon, Points Spent, Code, Status, Used At |
 | GET | `/detail/:id` **[NEW]** | Coupon + `redemptions: [{ id, points_spent, created_at, userId, couponId, users: {...} }]` |
-| GET | `/redemptions` **[NEW]** | Query: `page, limit, sort_by` (`created_at\|points_spent`, default `created_at`), `sort_order` (default `desc`), `userId`, `couponId`, `search` (nama/HP customer atau judul kupon), `startDate`, `endDate` (rentang tanggal redeem). Item: `{ id, points_spent, created_at, userId, couponId, users: { id, email, phone, first_name, last_name }, coupon: { id, title, points_cost } }` |
-| POST | `/redeem/:id` **[NEW]** | Tukar kupon atas nama customer. Body: `{ userId }`. Response: `{ redemption, balance: { points, seasonal_points } }`. `404` kupon/membership tidak ada, `400` poin tidak cukup |
-| POST | `/create` | Body: `title`, `description?`, `points_cost` (int ≥ 1) |
-| PATCH | `/update/:id` | Body partial: `title, description, points_cost` (≥ 1) |
+| GET | `/redemptions` **[NEW]** | Query: `page, limit, sort_by` (`created_at\|points_spent`, default `created_at`), `sort_order` (default `desc`), `userId`, `couponId`, `status` (`ACTIVE`\|`USED`, **baru**), `search` (nama/HP customer, judul kupon, atau **kode voucher**), `startDate`, `endDate` (rentang tanggal redeem). Item: voucher `{ id, code, status, used_at, used_by, points_spent, created_at, userId, couponId, users: { id, email, phone, first_name, last_name }, coupon: { id, title, points_cost } }` |
+| GET | `/redemptions/code/:code` **[NEW]** | Cari voucher dari kode yang ditunjukkan customer di kasir. Huruf besar/kecil dan spasi di tepi diabaikan. Response: voucher (bentuk di atas, memuat `users` dan `coupon`) agar kasir bisa memeriksa kupon, customer, dan status. `404 Coupon code not found` |
+| PATCH | `/redemptions/:id/use` **[NEW]** | Tandai voucher `USED` oleh admin yang sedang login (`used_by` dari token, bukan dari body). Atomik: dua kasir yang menekan bersamaan, hanya satu yang berhasil. `409 Coupon has already been used`, `404` jika voucher tidak ada atau penukaran lama tanpa kode. Response: voucher terbaru |
+| POST | `/redeem/:id` **[CHG]** | Tukar kupon atas nama customer. Body: `{ userId }`. Menghasilkan voucher `ACTIVE` dengan `code` (sama seperti penukaran oleh customer). Response: `{ redemption, balance: { points, seasonal_points } }`. `404` kupon/membership tidak ada, `400` kupon tidak aktif (`Coupon is not available`), `400` poin tidak cukup |
+| POST | `/create` | Body: `title`, `description?`, `points_cost` (int ≥ 1), `is_active?` (boolean, default `true`) |
+| PATCH | `/update/:id` | Body partial: `title, description, points_cost` (≥ 1), `is_active` (boolean) |
 | DELETE | `/delete/:id` **[CHG]** | `409` jika kupon sudah pernah diredeem |
 
 ## Pets — `/admin/pet`

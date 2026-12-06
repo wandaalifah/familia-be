@@ -7,6 +7,7 @@ import { JGetUserPetMedicalRecordsJob } from './jobs/get-pet-medical-records.job
 import { JGetUserPetVaccinesJob } from './jobs/get-pet-vaccines.job';
 import { JGetUserCouponsJob } from './jobs/get-coupons.job';
 import { JRedeemUserCouponJob } from './jobs/redeem-coupon.job';
+import { JGetUserRedemptionsJob } from './jobs/get-redemptions.job';
 import { JRedeemRewardJob } from '../reward/jobs/redeem.job';
 
 jest.mock('../reward/jobs/redeem.job', () => ({ JRedeemRewardJob: jest.fn() }));
@@ -491,6 +492,23 @@ describe('JGetUserCouponsJob', () => {
     expect(result.data[0].points_short).toBe(250);
   });
 
+  it('lists only coupons the admin has switched on', async () => {
+    const { prisma, raw } = build({ points: 300 });
+
+    await JGetUserCouponsJob(prisma, USER_ID, query() as never);
+
+    expect(raw.coupon.findMany.mock.calls[0][0].where).toMatchObject({ is_active: true });
+    expect(raw.coupon.count.mock.calls[0][0].where).toMatchObject({ is_active: true });
+  });
+
+  it('keeps coupons switched off out of the redeemable and search results too', async () => {
+    const { prisma, raw } = build({ points: 300 });
+
+    await JGetUserCouponsJob(prisma, USER_ID, query({ redeemable_only: true, search: 'x' }) as never);
+
+    expect(raw.coupon.findMany.mock.calls[0][0].where).toMatchObject({ is_active: true });
+  });
+
   it('reads the balance of the signed-in user only', async () => {
     const { prisma, raw } = build({ points: 300 });
 
@@ -547,6 +565,10 @@ describe('JRedeemUserCouponJob', () => {
     redeem.mockResolvedValue({
       redemption: {
         id: 'red-1',
+        code: 'FVC-AAAA-BBBB',
+        status: 'ACTIVE',
+        used_at: null,
+        used_by: null,
         points_spent: 250,
         created_at: new Date('2026-12-06T04:00:00Z'),
         userId: USER_ID,
@@ -563,6 +585,8 @@ describe('JRedeemUserCouponJob', () => {
     expect(result).toEqual({
       redemption: {
         id: 'red-1',
+        code: 'FVC-AAAA-BBBB',
+        status: 'ACTIVE',
         points_spent: 250,
         created_at: new Date('2026-12-06T04:00:00Z'),
         couponId: 'coupon-1',
@@ -578,5 +602,90 @@ describe('JRedeemUserCouponJob', () => {
     await expect(JRedeemUserCouponJob({} as never, USER_ID, 'missing')).rejects.toThrow(
       'Coupon not found',
     );
+  });
+});
+
+describe('JGetUserRedemptionsJob', () => {
+  const voucher = (overrides: Record<string, unknown> = {}) => ({
+    id: 'red-1',
+    code: 'FVC-AAAA-BBBB',
+    status: 'ACTIVE',
+    points_spent: 250,
+    created_at: new Date('2026-12-06T04:00:00Z'),
+    used_at: null,
+    coupon: { id: 'coupon-1', title: 'Voucher Pet Shop', description: null },
+    ...overrides,
+  });
+
+  const build = (rows: unknown[] = [voucher()], total = rows.length) => {
+    const prisma = {
+      redemption_history: {
+        findMany: jest.fn().mockResolvedValue(rows),
+        count: jest.fn().mockResolvedValue(total),
+      },
+    };
+    return { prisma: prisma as never, raw: prisma };
+  };
+
+  const query = (overrides: Record<string, unknown> = {}) => ({ page: 1, limit: 10, ...overrides });
+
+  it('lists the vouchers of the signed-in customer', async () => {
+    const { prisma, raw } = build();
+
+    const result = await JGetUserRedemptionsJob(prisma, USER_ID, query() as never);
+
+    expect(result.data).toEqual([voucher()]);
+    expect(raw.redemption_history.findMany.mock.calls[0][0].where).toMatchObject({ userId: USER_ID });
+  });
+
+  it('skips redemptions that have no voucher code (made before vouchers existed)', async () => {
+    const { prisma, raw } = build();
+
+    await JGetUserRedemptionsJob(prisma, USER_ID, query() as never);
+
+    expect(raw.redemption_history.findMany.mock.calls[0][0].where).toMatchObject({
+      code: { not: null },
+    });
+    expect(raw.redemption_history.count.mock.calls[0][0].where).toMatchObject({ code: { not: null } });
+  });
+
+  it('filters by status when asked', async () => {
+    const { prisma, raw } = build();
+
+    await JGetUserRedemptionsJob(prisma, USER_ID, query({ status: 'USED' }) as never);
+
+    expect(raw.redemption_history.findMany.mock.calls[0][0].where).toMatchObject({ status: 'USED' });
+  });
+
+  it('does not filter by status otherwise', async () => {
+    const { prisma, raw } = build();
+
+    await JGetUserRedemptionsJob(prisma, USER_ID, query() as never);
+
+    expect(raw.redemption_history.findMany.mock.calls[0][0].where).not.toHaveProperty('status');
+  });
+
+  it('shows the newest first with a stable order and pages the result', async () => {
+    const { prisma, raw } = build([voucher()], 25);
+
+    const result = await JGetUserRedemptionsJob(prisma, USER_ID, query({ page: 2, limit: 10 }) as never);
+
+    expect(raw.redemption_history.findMany.mock.calls[0][0]).toMatchObject({
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+      skip: 10,
+      take: 10,
+    });
+    expect(result.pagination).toMatchObject({ current_page: 2, total_page: 3, total_data: 25 });
+  });
+
+  it('selects only what the customer needs, never the admin who marked it', async () => {
+    const { prisma, raw } = build();
+
+    await JGetUserRedemptionsJob(prisma, USER_ID, query() as never);
+
+    const select = raw.redemption_history.findMany.mock.calls[0][0].select;
+    expect(select).toMatchObject({ code: true, status: true, used_at: true, coupon: expect.anything() });
+    expect(select).not.toHaveProperty('used_by');
+    expect(select).not.toHaveProperty('userId');
   });
 });

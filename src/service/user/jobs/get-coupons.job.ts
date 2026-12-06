@@ -22,6 +22,8 @@ export const JGetUserCouponsJob = async (
     const balance = membership?.points ?? 0;
 
     const where: Prisma.couponWhereInput = {
+      // Coupons the admin switched off are neither listed nor redeemable
+      is_active: true,
       ...(redeemable_only ? { points_cost: { lte: balance } } : {}),
       ...(search
         ? {

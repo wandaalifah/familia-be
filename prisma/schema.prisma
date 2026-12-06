@@ -247,19 +247,34 @@ model coupon {
   title       String
   description String?  
   points_cost Int      
+  is_active   Boolean              @default(true) // Only active coupons are listed for and redeemable by customers
   created_at  DateTime             @default(now())
   updated_at  DateTime             @updatedAt
   redemptions redemption_history[]
 }
 
+enum RedemptionStatus {
+  ACTIVE // Redeemed by the customer, not yet shown at the cashier
+  USED   // Marked as used by an admin at the cashier
+}
+
 model redemption_history {
-  id           String   @id @default(uuid())
+  id           String           @id @default(uuid())
   points_spent Int  
-  created_at   DateTime @default(now())
+  created_at   DateTime         @default(now())
   userId       String
-  users        users    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  users        users            @relation(fields: [userId], references: [id], onDelete: Cascade)
   couponId     String
-  coupon       coupon   @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  coupon       coupon           @relation(fields: [couponId], references: [id], onDelete: Restrict)
+
+  // Voucher shown to the cashier. Null only on redemptions made before vouchers existed
+  code         String?          @unique
+  status       RedemptionStatus @default(ACTIVE)
+  used_at      DateTime?
+  used_by      String?          // Id of the admin who marked it as used
+
+  @@index([userId])
+  @@index([status])
 }
 
 model notification_history {

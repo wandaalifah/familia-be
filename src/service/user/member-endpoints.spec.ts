@@ -7,6 +7,7 @@ import { RolesGuard } from '../auth/guard/roles.guard';
 import { UserController } from './user.controller';
 import { UserPetsController } from './user-pets.controller';
 import { UserCouponsController } from './user-coupons.controller';
+import { UserRedemptionsController } from './user-redemptions.controller';
 import { UserService } from './user.service';
 import { ROLES_KEY } from '../auth/guard/roles.decorator';
 
@@ -25,12 +26,13 @@ describe('member endpoints (HTTP)', () => {
     getUserPetMedicalRecords: jest.fn(),
     getUserPetVaccines: jest.fn(),
     getUserCoupons: jest.fn(),
+    getUserRedemptions: jest.fn(),
     redeemUserCoupon: jest.fn(),
   };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
-      controllers: [UserController, UserPetsController, UserCouponsController],
+      controllers: [UserController, UserPetsController, UserCouponsController, UserRedemptionsController],
       providers: [{ provide: UserService, useValue: service }],
     })
       .overrideGuard(JwtAuthGuard)
@@ -58,6 +60,7 @@ describe('member endpoints (HTTP)', () => {
     Object.values(service).forEach((fn) => fn.mockReset());
     service.getUserPetMedicalRecords.mockResolvedValue(EMPTY_PAGE);
     service.getUserCoupons.mockResolvedValue(EMPTY_PAGE);
+    service.getUserRedemptions.mockResolvedValue(EMPTY_PAGE);
   });
 
   describe('points', () => {
@@ -173,11 +176,42 @@ describe('member endpoints (HTTP)', () => {
     });
   });
 
+  describe('my redeemed coupons', () => {
+    it('lists the vouchers of the signed-in user with the default page size', async () => {
+      const response = await request(app.getHttpServer()).get('/user/redemptions').expect(200);
+
+      expect(service.getUserRedemptions).toHaveBeenCalledWith(
+        USER_ID,
+        expect.objectContaining({ page: 1, limit: 10 }),
+      );
+      expect(response.body.pagination).toBeDefined();
+    });
+
+    it('filters by voucher status', async () => {
+      await request(app.getHttpServer()).get('/user/redemptions?status=USED').expect(200);
+
+      expect(service.getUserRedemptions).toHaveBeenCalledWith(
+        USER_ID,
+        expect.objectContaining({ status: 'USED' }),
+      );
+    });
+
+    it.each([
+      ['an unknown status', 'status=PENDING'],
+      ['a limit above 100', 'limit=101'],
+    ])('rejects %s', async (_name, queryString) => {
+      await request(app.getHttpServer()).get(`/user/redemptions?${queryString}`).expect(400);
+
+      expect(service.getUserRedemptions).not.toHaveBeenCalled();
+    });
+  });
+
   describe('role metadata', () => {
     // The guards are mocked above, so check that the real decorators still demand CUSTOMER
     it.each([
       ['UserPetsController', UserPetsController],
       ['UserCouponsController', UserCouponsController],
+      ['UserRedemptionsController', UserRedemptionsController],
     ])('%s demands the customer role on every route', (_name, controller) => {
       expect(Reflect.getMetadata(ROLES_KEY, controller)).toEqual(['CUSTOMER']);
     });
@@ -197,6 +231,7 @@ describe('member endpoints (HTTP)', () => {
       ['GET', '/user/pets/pet-1/medical-records'],
       ['GET', '/user/pets/pet-1/vaccines'],
       ['GET', '/user/coupons'],
+      ['GET', '/user/redemptions'],
       ['POST', '/user/coupons/coupon-1/redeem'],
     ])('blocks %s %s for users without the customer role', async (method, path) => {
       roleAllowed = false;

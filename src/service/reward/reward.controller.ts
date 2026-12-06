@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Delete, Param, Res, Query, Body, UseGuards } from "@nestjs/common";
+import { Controller, Get, Post, Patch, Delete, Param, Res, Query, Body, Request, UseGuards } from "@nestjs/common";
 import { RewardService } from "./reward.service";
 import { CExportRewardDto, CGetRewardListDto } from "./dto/list.dto";
 import { CCreateRewardDto } from "./dto/create.dto";
@@ -71,6 +71,33 @@ export class RewardController {
       message: 'Success get redemption list',
       data: result.data,
       pagination: result.pagination,
+    };
+  }
+
+  // The cashier types the code the customer shows and sees the coupon, the customer and the status
+  @Get('/redemptions/code/:code')
+  async getRedemptionByCode(
+    @Param('code') code: string,
+  ): Promise<IGlobalResponseDto> {
+    const result = await this.rewardService.getRedemptionByCode(code);
+    return {
+      status: true,
+      message: 'Success get redemption by code',
+      data: result,
+    };
+  }
+
+  // Marks the voucher as used; the admin is taken from the token, never from the body
+  @Patch('/redemptions/:id/use')
+  async useRedemption(
+    @Request() req: any,
+    @Param('id') id: string,
+  ): Promise<IGlobalResponseDto> {
+    const result = await this.rewardService.useRedemption(id, req.user.id);
+    return {
+      status: true,
+      message: 'Success mark coupon as used',
+      data: result,
     };
   }
 
