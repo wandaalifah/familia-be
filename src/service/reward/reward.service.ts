@@ -14,6 +14,8 @@ import { JUpdateRewardJob } from "./jobs/update.job";
 import { JDeleteRewardJob } from "./jobs/delete.job";
 import { JGetRedemptionListJob } from "./jobs/redemption-list.job";
 import { JRedeemRewardJob } from "./jobs/redeem.job";
+import { JUseRedemptionJob } from "./jobs/redemption-use.job";
+import { JGetRedemptionByCodeJob } from "./jobs/redemption-by-code.job";
 
 @Injectable()
 export class RewardService {
@@ -59,4 +61,13 @@ export class RewardService {
     id: string,
     body: CRedeemRewardDto,
   ) => JRedeemRewardJob(this.prisma, id, body);
+
+  getRedemptionByCode = (
+    code: string,
+  ) => JGetRedemptionByCodeJob(this.prisma, code);
+
+  useRedemption = (
+    id: string,
+    adminId: string,
+  ) => JUseRedemptionJob(this.prisma, id, adminId);
 }

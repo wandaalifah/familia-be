@@ -21,12 +21,13 @@ const searchFilter = (
 
 // Shared by the list and the export
 export const buildRewardWhere = (
-  query: Pick<CGetRewardListDto, 'search' | 'search_by' | 'minCost' | 'maxCost'>,
+  query: Pick<CGetRewardListDto, 'search' | 'search_by' | 'minCost' | 'maxCost' | 'is_active'>,
 ): Prisma.couponWhereInput => {
   const pointsCost = buildNumberRange(query.minCost, query.maxCost);
 
   return {
     ...(pointsCost ? { points_cost: pointsCost } : {}),
+    ...(query.is_active === undefined ? {} : { is_active: query.is_active }),
     ...(query.search ? { AND: [searchFilter(query.search, query.search_by)] } : {}),
   };
 };

@@ -25,12 +25,12 @@ export class UserController {
   }
 
   @Roles(Role.CUSTOMER)
-  @Get('/pets')
-  async getUserPets(@Request() req: any): Promise<IGlobalResponseDto> {
-    const result = await this.userService.getUserPets(req.user.id);
+  @Get('/points')
+  async getUserPointsSummary(@Request() req: any): Promise<IGlobalResponseDto> {
+    const result = await this.userService.getUserPointsSummary(req.user.id);
     return {
       status: true,
-      message: 'Success get user pets',
+      message: 'Success get user points',
       data: result,
     };
   }

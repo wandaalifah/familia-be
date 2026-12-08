@@ -4,6 +4,9 @@ import { Prisma } from '@prisma/client';
 import { globalPaginationQuerySchema } from '../../../common/dto/pagination.dto';
 import { rangeNumberQuerySchema } from '../../../common/helpers/filters';
 
+// Query strings arrive as text, so parse 'true' / 'false' explicitly
+const booleanQuerySchema = z.enum(['true', 'false']).transform((value) => value === 'true');
+
 export const listRewardSchema = globalPaginationQuerySchema.extend({
   sort_by: z
     .enum(['created_at', 'title', 'points_cost'])
@@ -15,6 +18,8 @@ export const listRewardSchema = globalPaginationQuerySchema.extend({
   // Range on the coupon price in points
   minCost: rangeNumberQuerySchema,
   maxCost: rangeNumberQuerySchema,
+  // Only coupons that are (not) offered to customers
+  is_active: booleanQuerySchema.optional(),
 });
 
 export class CGetRewardListDto extends createZodDto(listRewardSchema) {}

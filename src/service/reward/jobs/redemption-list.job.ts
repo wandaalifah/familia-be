@@ -15,7 +15,7 @@ export const REDEMPTION_INCLUDE = {
 
 type RedemptionFilterQuery = Pick<
   CGetRedemptionListDto,
-  'userId' | 'couponId' | 'search' | 'startDate' | 'endDate'
+  'userId' | 'couponId' | 'status' | 'search' | 'startDate' | 'endDate'
 >;
 
 const searchFilter = (term: string): Prisma.redemption_historyWhereInput => {
@@ -24,6 +24,7 @@ const searchFilter = (term: string): Prisma.redemption_historyWhereInput => {
     OR: [
       { users: { OR: [{ first_name: contains }, { last_name: contains }, { phone: contains }] } },
       { coupon: { title: contains } },
+      { code: contains },
     ],
   };
 };
@@ -37,6 +38,7 @@ export const buildRedemptionWhere = (
   return {
     ...(query.userId ? { userId: query.userId } : {}),
     ...(query.couponId ? { couponId: query.couponId } : {}),
+    ...(query.status ? { status: query.status } : {}),
     ...(createdAt ? { created_at: createdAt } : {}),
     ...(query.search ? { AND: [searchFilter(query.search)] } : {}),
   };

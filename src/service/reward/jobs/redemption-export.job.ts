@@ -13,6 +13,9 @@ const COLUMNS: ExcelColumn<RedemptionItem>[] = [
   { header: 'Phone', accessor: (row) => row.users.phone },
   { header: 'Coupon', accessor: (row) => row.coupon.title },
   { header: 'Points Spent', accessor: (row) => row.points_spent },
+  { header: 'Code', accessor: (row) => row.code ?? '' },
+  { header: 'Status', accessor: (row) => row.status },
+  { header: 'Used At', accessor: (row) => row.used_at ?? '' },
 ];
 
 export const JExportRedemptionJob = async (
