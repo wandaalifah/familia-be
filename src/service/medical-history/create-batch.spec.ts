@@ -6,6 +6,10 @@ import {
 } from './dto/create-batch.dto';
 import { JCreateMedicalHistoryBatchJob } from './jobs/create-batch.job';
 
+jest.mock('../../common/loyalty/grooming-stamp', () => ({
+  syncGroomingStamp: jest.fn().mockResolvedValue(undefined),
+}));
+
 const record = (overrides: Record<string, unknown> = {}) => ({
   petId: 'pet-1',
   type: MedicalRecordType.RAWAT_JALAN,

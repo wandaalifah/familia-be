@@ -2,6 +2,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { MedicalRecordType, PointTransactionType, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { applyPointsChange } from '../../../common/loyalty/points-ledger';
+import { syncGroomingStamp } from '../../../common/loyalty/grooming-stamp';
 import { CCreateMedicalHistoryDto, CreateMedicalHistoryResponse } from '../dto/create.dto';
 import { assertVaccineAllowed, deriveNextDueDate, resolveDoseNumber } from '../vaccine-rules';
 
@@ -42,6 +43,13 @@ export const createMedicalHistoryInTx = async (
       ...(grooming ? { grooming_detail: { create: grooming } } : {}),
     },
     include: { grooming_detail: true },
+  });
+
+  await syncGroomingStamp(tx, {
+    medicalHistoryId: medicalHistory.id,
+    userId: pet.userId,
+    type: record.type,
+    administeredAt,
   });
 
   if (award_points) {

@@ -5,6 +5,10 @@ import { FollowUpRecordRow, planFollowUpReminders } from './follow-up-rules';
 import { JRunRemindersJob } from './jobs/run-reminders.job';
 import { startOfReminderDay } from './reminder-rules';
 
+jest.mock('../../common/loyalty/grooming-stamp', () => ({
+  syncGroomingStamp: jest.fn().mockResolvedValue(undefined),
+}));
+
 const jakarta = (isoDate: string, time = '12:00'): Date => new Date(`${isoDate}T${time}:00+07:00`);
 
 const row = (overrides: Partial<FollowUpRecordRow> = {}): FollowUpRecordRow => ({
@@ -210,14 +214,19 @@ describe('control date after discharge', () => {
     discharged_at: null,
     grooming_detail: null,
   };
-  const prisma = () =>
-    ({
+  const prisma = () => {
+    const tx = {
       medical_history: {
         findUnique: jest.fn().mockResolvedValue(stored),
         update: jest.fn().mockResolvedValue(stored),
       },
-      pet: { findFirst: jest.fn().mockResolvedValue({ species: 'Anjing' }) },
-    }) as never;
+    };
+    return {
+      ...tx,
+      pet: { findFirst: jest.fn().mockResolvedValue({ species: 'Anjing', userId: 'user-1' }) },
+      $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as never;
+  };
 
   beforeEach(() => jest.spyOn(console, 'error').mockImplementation(() => {}));
   afterEach(() => jest.restoreAllMocks());

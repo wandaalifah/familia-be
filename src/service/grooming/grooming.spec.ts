@@ -7,6 +7,10 @@ import { GROOMING_OPTIONS, groomingDetailSchema } from './dto/grooming-detail.dt
 import { JGetGroomingReportDetailJob } from './jobs/report-detail.job';
 import { JGetGroomingReportListJob } from './jobs/report-list.job';
 
+jest.mock('../../common/loyalty/grooming-stamp', () => ({
+  syncGroomingStamp: jest.fn().mockResolvedValue(undefined),
+}));
+
 const report = {
   groomer_name: 'Rina',
   grade: 5,
@@ -110,9 +114,11 @@ describe('medical record with a grooming report', () => {
 
   const runUpdate = async (record: object, body: object) => {
     const update = jest.fn().mockResolvedValue(record);
+    const tx = { medical_history: { findUnique: jest.fn().mockResolvedValue(record), update } };
     const prisma = {
-      medical_history: { findUnique: jest.fn().mockResolvedValue(record), update },
-      pet: { findFirst: jest.fn().mockResolvedValue({ species: 'Anjing' }) },
+      ...tx,
+      pet: { findFirst: jest.fn().mockResolvedValue({ species: 'Anjing', userId: 'user-1' }) },
+      $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
     };
     await JUpdateMedicalHistoryJob(prisma as never, 'mh-1', updateMedicalHistorySchema.parse(body));
     return update.mock.calls[0][0].data;

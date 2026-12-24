@@ -4,6 +4,7 @@ import { IGlobalPaginationDto } from '../../../common/dto/pagination.dto';
 import { buildPagination } from '../../../common/helpers/pagination';
 import { containsInsensitive } from '../../../common/helpers/filters';
 import { CGetUserCouponsDto, UserCouponItem } from '../dto/get-coupons.dto';
+import { GROOMING_REWARD_COUPON_ID } from '../../../common/loyalty/grooming-stamp';
 import { couponAffordability } from '../member-rules';
 
 export const JGetUserCouponsJob = async (
@@ -24,6 +25,8 @@ export const JGetUserCouponsJob = async (
     const where: Prisma.couponWhereInput = {
       // Coupons the admin switched off are neither listed nor redeemable
       is_active: true,
+      // The free grooming reward is only ever issued by the stamp card
+      id: { not: GROOMING_REWARD_COUPON_ID },
       ...(redeemable_only ? { points_cost: { lte: balance } } : {}),
       ...(search
         ? {

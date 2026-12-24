@@ -106,9 +106,9 @@ Response `/adjust`:
 2. Customer menukar kupon dengan poin miliknya (`POST /user/coupons/:id/redeem`, lihat [api-contract-member.md](./api-contract-member.md)). Hasilnya voucher berstatus `ACTIVE` dengan `code` unik, mis. `FVC-7KQ2-M9XA`.
 3. Customer menunjukkan kode itu ke kasir. Admin mencari kode (`GET /redemptions/code/:code`), memeriksa kupon dan customernya, lalu menandai **`USED`** (`PATCH /redemptions/:id/use`). Voucher yang sudah `USED` tidak bisa dipakai lagi (`409`).
 
-Kasir memakai role `ADMIN` yang sama; sistem mencatat admin yang menandai (`used_by`) dan waktunya (`used_at`). Voucher tidak punya masa berlaku. Penukaran lama (sebelum voucher ada) tidak punya `code`, tetap tercatat di riwayat tetapi tidak muncul di "kupon saya" customer dan tidak bisa ditandai `USED`.
+Kasir memakai role `ADMIN` yang sama; sistem mencatat admin yang menandai (`used_by`) dan waktunya (`used_at`). Voucher toko tidak punya masa berlaku; voucher grooming gratis berlaku 6 bulan sejak terbit (`expires_at`) dan kasir menolak yang lewat dengan 409 "Coupon has expired". Penukaran lama (sebelum voucher ada) tidak punya `code`, tetap tercatat di riwayat tetapi tidak muncul di "kupon saya" customer dan tidak bisa ditandai `USED`.
 
-Bentuk voucher (item penukaran): `{ id, code, status, used_at, used_by, points_spent, created_at, userId, couponId, users: {...}, coupon: { id, title, points_cost } }`. `status`: `ACTIVE` \| `USED`. `used_by` = id admin.
+Bentuk voucher (item penukaran): `{ id, code, status, used_at, expires_at, used_by, points_spent, created_at, userId, couponId, users: {...}, coupon: { id, title, points_cost } }`. `status`: `ACTIVE` \| `USED`. `used_by` = id admin.
 
 | Method | Path | |
 |---|---|---|
@@ -116,7 +116,7 @@ Bentuk voucher (item penukaran): `{ id, code, status, used_at, used_by, points_s
 | GET | `/export` **[NEW]** | Export `.xlsx` (`vet-clinic-coupons-*.xlsx`). Query: sama dengan `/list` tanpa `page`/`limit`. Kolom: Title, Description, Points Cost, Total Redemptions, Created At |
 | GET | `/redemptions/export` **[NEW]** | Export `.xlsx` (`vet-clinic-redemptions-*.xlsx`). Query: sama dengan `/redemptions` tanpa `page`/`limit`. Kolom: Date, Customer, Phone, Coupon, Points Spent, Code, Status, Used At |
 | GET | `/detail/:id` **[NEW]** | Coupon + `redemptions: [{ id, points_spent, created_at, userId, couponId, users: {...} }]` |
-| GET | `/redemptions` **[NEW]** | Query: `page, limit, sort_by` (`created_at\|points_spent`, default `created_at`), `sort_order` (default `desc`), `userId`, `couponId`, `status` (`ACTIVE`\|`USED`, **baru**), `search` (nama/HP customer, judul kupon, atau **kode voucher**), `startDate`, `endDate` (rentang tanggal redeem). Item: voucher `{ id, code, status, used_at, used_by, points_spent, created_at, userId, couponId, users: { id, email, phone, first_name, last_name }, coupon: { id, title, points_cost } }` |
+| GET | `/redemptions` **[NEW]** | Query: `page, limit, sort_by` (`created_at\|points_spent`, default `created_at`), `sort_order` (default `desc`), `userId`, `couponId`, `status` (`ACTIVE`\|`USED`, **baru**), `search` (nama/HP customer, judul kupon, atau **kode voucher**), `startDate`, `endDate` (rentang tanggal redeem). Item: voucher `{ id, code, status, used_at, expires_at, used_by, points_spent, created_at, userId, couponId, users: { id, email, phone, first_name, last_name }, coupon: { id, title, points_cost } }` |
 | GET | `/redemptions/code/:code` **[NEW]** | Cari voucher dari kode yang ditunjukkan customer di kasir. Huruf besar/kecil dan spasi di tepi diabaikan. Response: voucher (bentuk di atas, memuat `users` dan `coupon`) agar kasir bisa memeriksa kupon, customer, dan status. `404 Coupon code not found` |
 | PATCH | `/redemptions/:id/use` **[NEW]** | Tandai voucher `USED` oleh admin yang sedang login (`used_by` dari token, bukan dari body). Atomik: dua kasir yang menekan bersamaan, hanya satu yang berhasil. `409 Coupon has already been used`, `404` jika voucher tidak ada atau penukaran lama tanpa kode. Response: voucher terbaru |
 | POST | `/redeem/:id` **[CHG]** | Tukar kupon atas nama customer. Body: `{ userId }`. Menghasilkan voucher `ACTIVE` dengan `code` (sama seperti penukaran oleh customer). Response: `{ redemption, balance: { points, seasonal_points } }`. `404` kupon/membership tidak ada, `400` kupon tidak aktif (`Coupon is not available`), `400` poin tidak cukup |
@@ -245,6 +245,18 @@ Response `data`: `{ broadcast_id, recipients, scheduled_at }`. Jika ada `userIds
 | PATCH | `/read-all` **[NEW]** | `data: { updated }` |
 
 ---
+
+## Grooming Stamps — `/admin/grooming-stamps` **[NEW]**
+
+Stamp dibuat otomatis saat record medis bertipe GROOMING dibuat atau diubah (dibatalkan otomatis bila record dihapus, tipenya berubah, atau tanggalnya sebelum keanggotaan dimulai). Kartu berganti tiap tahun keanggotaan; stamp ke-6 di satu kartu menerbitkan satu voucher "Gratis 1x Grooming" (satu per owner per tahun keanggotaan, berlaku 6 bulan sejak terbit). Voucher ditandai terpakai di kasir lewat endpoint redemption yang sudah ada (`PATCH /admin/reward/redemptions/:id/use`), bukan endpoint baru.
+
+| Method | Path | Keterangan |
+|---|---|---|
+| GET | `/admin/grooming-stamps/owner/:userId` | Kartu stamp owner untuk tahun keanggotaan berjalan (`cycle`, `window`, `unused_rewards` seperti endpoint customer). Berisi juga stamp yang di-void beserta `note` dan `voided_at`. 404 bila owner tanpa membership |
+| POST | `/admin/grooming-stamps` | Tambah stamp manual. Body: `{ userId, earned_at?, note }`. `note` wajib; `earned_at` default sekarang dan tidak boleh sebelum keanggotaan dimulai atau di masa depan (400). Respons memuat `reward_issued` |
+| POST | `/admin/grooming-stamps/:id/void` | Batalkan stamp. Body: `{ note }` wajib. 404 bila tidak ada, 409 bila sudah di-void. Reward yang sudah terbit tidak ditarik |
+
+Kupon dasar reward (`id = grooming-stamp-reward`) nonaktif dan tidak bisa ditebus dengan poin, jangan diaktifkan dari halaman kupon.
 
 ## Perilaku bisnis yang berdampak ke UI
 

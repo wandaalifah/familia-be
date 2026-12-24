@@ -4,6 +4,7 @@ import { JRedeemRewardJob } from './jobs/redeem.job';
 import { JUseRedemptionJob } from './jobs/redemption-use.job';
 import { JGetRedemptionByCodeJob } from './jobs/redemption-by-code.job';
 import { generateRedemptionCode } from './redemption-code';
+import { GROOMING_REWARD_COUPON_ID } from '../../common/loyalty/grooming-stamp';
 import { applyPointsChange } from '../../common/loyalty/points-ledger';
 
 jest.mock('../../common/loyalty/points-ledger', () => ({ applyPointsChange: jest.fn() }));
@@ -98,6 +99,17 @@ describe('JRedeemRewardJob', () => {
     expect(applyPointsChange).not.toHaveBeenCalled();
   });
 
+  it('never sells the free grooming reward for points, even when it is switched on', async () => {
+    const { prisma, create } = build({
+      coupon: { ...coupon, id: GROOMING_REWARD_COUPON_ID, points_cost: 0, is_active: true },
+    });
+
+    await expect(
+      JRedeemRewardJob(prisma, GROOMING_REWARD_COUPON_ID, { userId: USER_ID }),
+    ).rejects.toThrow(BadRequestException);
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('rejects an unknown coupon', async () => {
     const { prisma } = build({ coupon: null });
 
@@ -176,6 +188,20 @@ describe('JUseRedemptionJob', () => {
 
     await expect(JUseRedemptionJob(prisma, 'red-1', ADMIN_ID)).rejects.toThrow(ConflictException);
     expect(raw.redemption_history.updateMany.mock.calls[0][0].where.status).toBe(RedemptionStatus.ACTIVE);
+  });
+
+  it('refuses a voucher that is past its expiry and says so', async () => {
+    const { prisma, raw } = build(0, {
+      status: RedemptionStatus.ACTIVE,
+      code: 'FVC-AAAA-BBBB',
+      expires_at: new Date('2020-01-01T00:00:00Z'),
+    });
+
+    await expect(JUseRedemptionJob(prisma, 'red-1', ADMIN_ID)).rejects.toThrow('Coupon has expired');
+    expect(raw.redemption_history.updateMany.mock.calls[0][0].where.OR).toEqual([
+      { expires_at: null },
+      { expires_at: { gt: expect.any(Date) } },
+    ]);
   });
 
   it('answers not found for an unknown redemption', async () => {

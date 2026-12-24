@@ -1,28 +1,16 @@
-import { BadRequestException, InternalServerErrorException, NotFoundException } from '@nestjs/common';
-import { PointTransactionType, Prisma } from '@prisma/client';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { PointTransactionType } from '@prisma/client';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { applyPointsChange, PointsChangeResult } from '../../../common/loyalty/points-ledger';
 import { CRedeemRewardDto, RedemptionItem } from '../dto/redeem.dto';
-import { generateRedemptionCode } from '../redemption-code';
+import { GROOMING_REWARD_COUPON_ID } from '../../../common/loyalty/grooming-stamp';
+import { issueUniqueCode } from '../issue-redemption-code';
 
 export interface RedeemRewardResponse {
   // A redemption made now always has its voucher code
   redemption: Omit<RedemptionItem, 'code'> & { code: string };
   balance: Pick<PointsChangeResult, 'points' | 'seasonal_points'>;
 }
-
-const MAX_CODE_ATTEMPTS = 5;
-
-// The code space is huge, so a clash is very unlikely; checking first keeps it from
-// aborting the transaction on the unique index.
-const issueUniqueCode = async (tx: Prisma.TransactionClient): Promise<string> => {
-  for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt += 1) {
-    const code = generateRedemptionCode();
-    const taken = await tx.redemption_history.findUnique({ where: { code }, select: { id: true } });
-    if (!taken) return code;
-  }
-  throw new InternalServerErrorException('Could not generate a unique voucher code, please try again');
-};
 
 // One atomic transaction covering the voucher, the points deduction (rolled back if the
 // balance is insufficient) and the ledger entry. The voucher starts ACTIVE: the customer shows
@@ -38,7 +26,8 @@ export const JRedeemRewardJob = async (
       if (!coupon) {
         throw new NotFoundException('Coupon not found');
       }
-      if (!coupon.is_active) {
+      // The free grooming is only ever issued by the stamp card, never bought with points
+      if (coupon.id === GROOMING_REWARD_COUPON_ID || !coupon.is_active) {
         throw new BadRequestException('Coupon is not available');
       }
 

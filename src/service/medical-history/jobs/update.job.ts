@@ -2,6 +2,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { MedicalRecordType, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { CUpdateMedicalHistoryDto, UpdateMedicalHistoryResponse } from '../dto/update.dto';
+import { syncGroomingStamp } from '../../../common/loyalty/grooming-stamp';
 import { daysUntil } from '../../notification/reminder-rules';
 import { assertVaccineAllowed, deriveNextDueDate, resolveDoseNumber } from '../vaccine-rules';
 
@@ -144,7 +145,7 @@ export const JUpdateMedicalHistoryJob = async (
 
     const pet = await prisma.pet.findFirst({
       where: { id: body.petId ?? existing.petId, deleted_at: null },
-      select: { species: true },
+      select: { species: true, userId: true },
     });
     if (!pet) {
       throw new NotFoundException('Pet not found');
@@ -158,20 +159,32 @@ export const JUpdateMedicalHistoryJob = async (
     const { grooming, ...fields } = body;
     const groomingWrite = resolveGroomingWrite(type, grooming, Boolean(existing.grooming_detail));
 
-    return await prisma.medical_history.update({
-      where: { id },
-      data: {
-        ...fields,
-        ...(groomingWrite ? { grooming_detail: groomingWrite } : {}),
-        vaccine_name: isVaccine ? (body.vaccine_name ?? existing.vaccine_name) : null,
-        dose_number: doseNumber,
-        ...(nextDueDate === undefined ? {} : { next_due_date: nextDueDate }),
-        // Leaving RAWAT_INAP clears any stale discharge data
-        ...(type === MedicalRecordType.RAWAT_INAP
-          ? {}
-          : { discharged_at: null, discharge_notes: null }),
-      },
-      include: { grooming_detail: true },
+    // The stamp follows the record, so both change together
+    return await prisma.$transaction(async (tx) => {
+      const updated = await tx.medical_history.update({
+        where: { id },
+        data: {
+          ...fields,
+          ...(groomingWrite ? { grooming_detail: groomingWrite } : {}),
+          vaccine_name: isVaccine ? (body.vaccine_name ?? existing.vaccine_name) : null,
+          dose_number: doseNumber,
+          ...(nextDueDate === undefined ? {} : { next_due_date: nextDueDate }),
+          // Leaving RAWAT_INAP clears any stale discharge data
+          ...(type === MedicalRecordType.RAWAT_INAP
+            ? {}
+            : { discharged_at: null, discharge_notes: null }),
+        },
+        include: { grooming_detail: true },
+      });
+
+      await syncGroomingStamp(tx, {
+        medicalHistoryId: id,
+        userId: pet.userId,
+        type: updated.type,
+        administeredAt: updated.administered_at,
+      });
+
+      return updated;
     });
   } catch (error) {
     console.error('Error in JUpdateMedicalHistoryJob:', error);

@@ -1,3 +1,5 @@
+import { BadRequestException } from '@nestjs/common';
+import { GROOMING_REWARD_COUPON_ID } from '../../../common/loyalty/grooming-stamp';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { CUpdateRewardDto, UpdateRewardResponse } from '../dto/update.dto';
 
@@ -7,6 +9,10 @@ export const JUpdateRewardJob = async (
   body: CUpdateRewardDto,
 ): Promise<UpdateRewardResponse> => {
   try {
+    // Switching this coupon on or changing its cost would expose the free grooming reward
+    if (id === GROOMING_REWARD_COUPON_ID) {
+      throw new BadRequestException('This coupon is managed by the grooming stamp card');
+    }
     const reward = await prisma.coupon.update({
       where: { id },
       data: {

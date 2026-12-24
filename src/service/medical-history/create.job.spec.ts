@@ -7,6 +7,10 @@ jest.mock('../../common/loyalty/points-ledger', () => ({
 }));
 import { applyPointsChange } from '../../common/loyalty/points-ledger';
 
+jest.mock('../../common/loyalty/grooming-stamp', () => ({
+  syncGroomingStamp: jest.fn().mockResolvedValue(undefined),
+}));
+
 const body = (overrides: Record<string, unknown> = {}) =>
   ({
     petId: 'pet-1',

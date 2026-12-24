@@ -31,7 +31,14 @@ export const applyPointsChange = async (
   tx: Prisma.TransactionClient,
   input: PointsChangeInput,
 ): Promise<PointsChangeResult> => {
-  const { membershipId, amount, type, description, referenceId, countForTier = true } = input;
+  const {
+    membershipId,
+    amount,
+    type,
+    description,
+    referenceId,
+    countForTier = true,
+  } = input;
 
   if (!Number.isInteger(amount) || amount === 0) {
     throw new BadRequestException('Amount must be a non-zero integer');
@@ -50,7 +57,9 @@ export const applyPointsChange = async (
     where: { id: membershipId },
     data: {
       points: { increment: amount },
-      ...(amount > 0 && countForTier ? { seasonal_points: { increment: amount } } : {}),
+      ...(amount > 0 && countForTier
+        ? { seasonal_points: { increment: amount } }
+        : {}),
     },
     select: { points: true, seasonal_points: true },
   });
@@ -71,5 +80,10 @@ export const applyPointsChange = async (
 
   const tier = await evaluateMembershipTier(tx, membershipId);
 
-  return { history, points: updated.points, seasonal_points: updated.seasonal_points, tier };
+  return {
+    history,
+    points: updated.points,
+    seasonal_points: updated.seasonal_points,
+    tier,
+  };
 };

@@ -9,6 +9,7 @@
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "seed": "prisma db seed",
+    "backfill:grooming-stamps": "ts-node --transpile-only --project tsconfig.json prisma/backfill-grooming-stamps.ts",
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",

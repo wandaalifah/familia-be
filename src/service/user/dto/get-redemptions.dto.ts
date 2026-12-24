@@ -18,5 +18,6 @@ export interface UserRedemptionItem {
   points_spent: number;
   created_at: Date;
   used_at: Date | null;
+  expires_at: Date | null;
   coupon: { id: string; title: string; description: string | null };
 }

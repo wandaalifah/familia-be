@@ -19,7 +19,11 @@ export const evaluateMembershipTier = async (
 ): Promise<TierEvaluationResult> => {
   const membership = await tx.membership.findUniqueOrThrow({
     where: { id: membershipId },
-    select: { tierId: true, seasonal_points: true, tiers: { select: { level: true } } },
+    select: {
+      tierId: true,
+      seasonal_points: true,
+      tiers: { select: { level: true } },
+    },
   });
 
   const target = await tx.tiers.findFirst({
@@ -30,7 +34,8 @@ export const evaluateMembershipTier = async (
 
   const oldTierId = membership.tierId;
   const currentLevel = membership.tiers?.level ?? null;
-  const isPromotion = target !== null && (currentLevel === null || target.level > currentLevel);
+  const isPromotion =
+    target !== null && (currentLevel === null || target.level > currentLevel);
 
   if (!target || !isPromotion) {
     return { changed: false, oldTierId, newTierId: oldTierId };
