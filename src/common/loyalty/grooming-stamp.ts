@@ -12,6 +12,8 @@ export const GROOMING_STAMP_TARGET = 6;
 // Fixed id of the coupon behind the reward. It is inactive and free, so it never shows up in the
 // member's coupon shop; redeem.job refuses it even if an admin switches it on.
 export const GROOMING_REWARD_COUPON_ID = 'grooming-stamp-reward';
+// The free grooming must be redeemed within this many months of being issued
+export const GROOMING_REWARD_VALID_MONTHS = 6;
 const REWARD_COUPON_TITLE = 'Gratis 1x Grooming';
 const REWARD_COUPON_DESCRIPTION =
   'Hadiah setelah mengumpulkan 6 stamp grooming dalam satu tahun keanggotaan';
@@ -175,6 +177,7 @@ export const issueGroomingRewardIfEarned = async (
       couponId: GROOMING_REWARD_COUPON_ID,
       points_spent: 0,
       code,
+      expires_at: dayjs().add(GROOMING_REWARD_VALID_MONTHS, 'month').toDate(),
     },
     select: { id: true },
   });

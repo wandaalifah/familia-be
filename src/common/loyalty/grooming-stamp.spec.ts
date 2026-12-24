@@ -242,7 +242,7 @@ const buildRewardTx = (
 const CYCLE = getStampCycle(MEMBER_SINCE, new Date('2026-06-01T00:00:00Z'))!;
 
 describe('issueGroomingRewardIfEarned', () => {
-  it('issues a free, never-expiring voucher on the 6th stamp', async () => {
+  it('issues a free voucher that expires in 6 months on the 6th stamp', async () => {
     const { tx, client } = buildRewardTx();
 
     await expect(
@@ -257,7 +257,11 @@ describe('issueGroomingRewardIfEarned', () => {
     const data = tx.redemption_history.create.mock.calls[0][0].data;
     expect(data).toMatchObject({ userId: 'user-1', points_spent: 0 });
     expect(data.code).toMatch(/^FVC-/);
-    expect(data).not.toHaveProperty('expires_at');
+    const sixMonths = new Date();
+    sixMonths.setMonth(sixMonths.getMonth() + 6);
+    expect(
+      Math.abs((data.expires_at as Date).getTime() - sixMonths.getTime()),
+    ).toBeLessThan(60_000);
     expect(tx.grooming_stamp_reward.createMany.mock.calls[0][0].data).toEqual([
       { userId: 'user-1', cycle: 1, redemptionId: 'red-1' },
     ]);

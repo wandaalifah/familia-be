@@ -117,6 +117,7 @@ describe('JGetStampProgressJob', () => {
         code: 'FVC-AAAA-BBBB',
         status: RedemptionStatus.ACTIVE,
         used_at: null,
+        expires_at: new Date('2099-01-01T00:00:00Z'),
       },
     };
     const { prisma } = build({ rewards: [reward] });
@@ -139,6 +140,7 @@ describe('JGetStampProgressJob', () => {
         code: 'FVC-OLD',
         status: RedemptionStatus.ACTIVE,
         used_at: null,
+        expires_at: new Date('2099-01-01T00:00:00Z'),
       },
     };
     const used = {
@@ -163,6 +165,29 @@ describe('JGetStampProgressJob', () => {
     expect(result.unused_rewards.map((r) => r.redemption_id)).toEqual([
       'red-old',
     ]);
+  });
+
+  it('shows an unused voucher past its expiry as EXPIRED and does not carry it over', async () => {
+    const lapsed = (cycle: number) => ({
+      cycle,
+      issued_at: new Date('2025-02-01T00:00:00Z'),
+      redemption: {
+        id: `red-${cycle}`,
+        code: 'FVC-OLD',
+        status: RedemptionStatus.ACTIVE,
+        used_at: null,
+        expires_at: new Date('2025-08-01T00:00:00Z'),
+      },
+    });
+    const { prisma } = build({
+      membership: { created_at: new Date('2025-01-01T00:00:00Z') },
+      rewards: [lapsed(2), lapsed(1)],
+    });
+
+    const result = await JGetStampProgressJob(prisma, USER_ID);
+
+    expect(result.reward).toMatchObject({ cycle: 2, status: 'EXPIRED' });
+    expect(result.unused_rewards).toEqual([]);
   });
 
   it('lets an admin see voided stamps with their notes', async () => {

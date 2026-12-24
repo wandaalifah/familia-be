@@ -35,9 +35,12 @@ export interface StampReward {
   // The membership year (1 = first year) this free grooming was earned in
   cycle: number;
   code: string | null;
-  status: RedemptionStatus;
+  // EXPIRED = still ACTIVE in the database but past expires_at
+  status: RedemptionStatus | 'EXPIRED';
   issued_at: Date;
   used_at: Date | null;
+  // Redeem before this moment (6 months after the voucher was issued)
+  expires_at: Date | null;
 }
 
 export interface StampProgress {

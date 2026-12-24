@@ -190,6 +190,20 @@ describe('JUseRedemptionJob', () => {
     expect(raw.redemption_history.updateMany.mock.calls[0][0].where.status).toBe(RedemptionStatus.ACTIVE);
   });
 
+  it('refuses a voucher that is past its expiry and says so', async () => {
+    const { prisma, raw } = build(0, {
+      status: RedemptionStatus.ACTIVE,
+      code: 'FVC-AAAA-BBBB',
+      expires_at: new Date('2020-01-01T00:00:00Z'),
+    });
+
+    await expect(JUseRedemptionJob(prisma, 'red-1', ADMIN_ID)).rejects.toThrow('Coupon has expired');
+    expect(raw.redemption_history.updateMany.mock.calls[0][0].where.OR).toEqual([
+      { expires_at: null },
+      { expires_at: { gt: expect.any(Date) } },
+    ]);
+  });
+
   it('answers not found for an unknown redemption', async () => {
     const { prisma } = build(0, null);
 

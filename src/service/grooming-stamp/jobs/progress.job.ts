@@ -22,20 +22,27 @@ type RewardRow = {
     code: string | null;
     status: RedemptionStatus;
     used_at: Date | null;
+    expires_at: Date | null;
   };
 };
 
-const toReward = (row: RewardRow): StampReward => ({
+const isExpired = (row: RewardRow, now: Date): boolean =>
+  row.redemption.status === RedemptionStatus.ACTIVE &&
+  row.redemption.expires_at !== null &&
+  row.redemption.expires_at <= now;
+
+const toReward = (row: RewardRow, now: Date): StampReward => ({
   redemption_id: row.redemption.id,
   cycle: row.cycle,
   code: row.redemption.code,
-  status: row.redemption.status,
+  status: isExpired(row, now) ? 'EXPIRED' : row.redemption.status,
+  expires_at: row.redemption.expires_at,
   issued_at: row.issued_at,
   used_at: row.redemption.used_at,
 });
 
 // The card of the membership year that is running now, plus any free grooming from an earlier
-// year that has not been used yet (vouchers never expire, so they carry over).
+// year that has not been used yet (they stay valid for 6 months, so they carry over until then).
 export const JGetStampProgressJob = async (
   prisma: PrismaService,
   userId: string,
@@ -50,9 +57,8 @@ export const JGetStampProgressJob = async (
       throw new NotFoundException('Membership not found for this customer');
     }
 
-    const cycle = membership
-      ? getStampCycle(membership.created_at, new Date())
-      : null;
+    const now = new Date();
+    const cycle = membership ? getStampCycle(membership.created_at, now) : null;
 
     const [stamps, rewards] = await Promise.all([
       prisma.grooming_stamp.findMany({
@@ -78,7 +84,13 @@ export const JGetStampProgressJob = async (
           cycle: true,
           issued_at: true,
           redemption: {
-            select: { id: true, code: true, status: true, used_at: true },
+            select: {
+              id: true,
+              code: true,
+              status: true,
+              used_at: true,
+              expires_at: true,
+            },
           },
         },
       }),
@@ -91,7 +103,8 @@ export const JGetStampProgressJob = async (
     const carriedOver = rewards.filter(
       (row) =>
         row.cycle !== cycle?.index &&
-        row.redemption.status === RedemptionStatus.ACTIVE,
+        row.redemption.status === RedemptionStatus.ACTIVE &&
+        !isExpired(row, now),
     );
 
     const items: StampItem[] = stamps.map(
@@ -109,8 +122,8 @@ export const JGetStampProgressJob = async (
       count: Math.min(valid, GROOMING_STAMP_TARGET),
       remaining: Math.max(GROOMING_STAMP_TARGET - valid, 0),
       window: cycle ? { start: cycle.start, end: cycle.end } : null,
-      reward: current ? toReward(current) : null,
-      unused_rewards: carriedOver.map(toReward),
+      reward: current ? toReward(current, now) : null,
+      unused_rewards: carriedOver.map((row) => toReward(row, now)),
       stamps: items,
     };
   } catch (error) {

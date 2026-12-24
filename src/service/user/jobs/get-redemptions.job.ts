@@ -33,6 +33,7 @@ export const JGetUserRedemptionsJob = async (
           points_spent: true,
           created_at: true,
           used_at: true,
+          expires_at: true,
           coupon: { select: { id: true, title: true, description: true } },
         },
       }),

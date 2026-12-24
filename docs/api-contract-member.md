@@ -343,7 +343,7 @@ Item:
 }
 ```
 
-- `status = ACTIVE`: belum dipakai, tampilkan kodenya dengan jelas untuk ditunjukkan ke kasir. `USED`: sudah ditandai kasir pada `used_at`; tampilkan sebagai terpakai.
+- `status = ACTIVE`: belum dipakai, tampilkan kodenya dengan jelas untuk ditunjukkan ke kasir. `USED`: sudah ditandai kasir pada `used_at`; tampilkan sebagai terpakai. `expires_at` null = tidak kedaluwarsa (voucher toko); voucher grooming gratis berisi tanggal 6 bulan setelah terbit, setelahnya kasir menolak (409 "Coupon has expired") dan voucher masih `ACTIVE` di data tetapi harus ditampilkan sebagai kedaluwarsa.
 - Penukaran lama (sebelum voucher ada) tidak punya kode dan **tidak ikut** di daftar ini.
 - Id admin yang menandai tidak dikirim ke customer.
 
@@ -366,7 +366,7 @@ Kartu stamp grooming milik customer yang login. Setiap record grooming menjadi 1
 
 - `cycle` adalah tahun keanggotaan yang sedang berjalan (1 = tahun pertama); `window` adalah periode kartu itu (`end` = awal kartu berikutnya). Keduanya null bila customer belum punya membership.
 - `count` maksimal 6; `stamps` memuat semua stamp sah di kartu ini (bisa lebih dari 6).
-- `reward` null sampai stamp ke-6 di kartu ini. Setelahnya berisi `{ redemption_id, cycle, code, status, issued_at, used_at }`; kodenya ditunjukkan ke kasir dan voucher yang sama muncul di `GET /user/redemptions`. Voucher tidak kedaluwarsa.
+- `reward` null sampai stamp ke-6 di kartu ini. Setelahnya berisi `{ redemption_id, cycle, code, status, issued_at, used_at, expires_at }` (`status` bisa `EXPIRED` bila lewat `expires_at` tanpa dipakai); kodenya ditunjukkan ke kasir dan voucher yang sama muncul di `GET /user/redemptions`. Voucher tidak kedaluwarsa.
 - `unused_rewards`: voucher dari tahun sebelumnya yang belum dipakai (`status = ACTIVE`), terbaru dulu, bentuknya sama dengan `reward`. Tampilkan agar tidak terlewat.
 
 ## 5. Rapot grooming dan notifikasi (sudah ada)
@@ -390,7 +390,7 @@ Field berikut dipakai di tampilan mock tetapi tidak ada di database. Perlu keput
 | Kartu member, QR | `memberId` ("FVC-882910") | tidak ada kode member | pakai `membership.id` sementara, atau tambah `member_code` |
 | Banner, kartu ringkasan | `totalVisits` | tidak ada | turunan: jumlah medical record seluruh anabul, atau hapus |
 | Kupon | `category`, `badge`, `icon`, `expiryDays` | skema kupon hanya `title`, `description`, `points_cost` | tambah kolom bila memang dibutuhkan, atau hapus dari UI |
-| "Kupon Saya Terklaim", kupon aktif | `code`, `status` | **tercakup** oleh `GET /user/redemptions` (`code`, `status`, `used_at`) | `expiry` (masa berlaku) sengaja tidak ada: voucher tidak kedaluwarsa |
+| "Kupon Saya Terklaim", kupon aktif | `code`, `status` | **tercakup** oleh `GET /user/redemptions` (`code`, `status`, `used_at`) | `expires_at` hanya terisi untuk voucher grooming gratis (6 bulan); voucher toko tidak kedaluwarsa |
 
 ## Perubahan yang dibutuhkan di FE
 

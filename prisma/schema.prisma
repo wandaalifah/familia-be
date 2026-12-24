@@ -276,6 +276,8 @@ model redemption_history {
   status       RedemptionStatus @default(ACTIVE)
   used_at      DateTime?
   used_by      String?          // Id of the admin who marked it as used
+  // Last moment the voucher can be used; null = never expires (shop vouchers, older rows)
+  expires_at   DateTime?
 
   @@index([userId])
   @@index([status])
