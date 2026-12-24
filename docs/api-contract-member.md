@@ -347,6 +347,25 @@ Item:
 - Penukaran lama (sebelum voucher ada) tidak punya kode dan **tidak ikut** di daftar ini.
 - Id admin yang menandai tidak dikirim ke customer.
 
+### `GET /user/grooming-stamps` [BARU]
+
+Kartu stamp grooming milik customer yang login. Setiap record grooming di tahun pertama keanggotaan (dihitung dari `membership.created_at`, hari Jakarta) menjadi 1 stamp, dihitung per owner. 6 stamp = 1x grooming gratis, **hanya sekali** seumur hidup.
+
+```json
+{
+  "target": 6,
+  "count": 2,
+  "remaining": 4,
+  "window": { "start": "2026-03-09T17:00:00.000Z", "end": "2027-03-09T17:00:00.000Z", "is_open": true },
+  "reward": null,
+  "stamps": [{ "id": "uuid", "earned_at": "2026-05-01T03:00:00.000Z", "source": "RECORD" }]
+}
+```
+
+- `count` maksimal 6; `stamps` memuat semua stamp yang masih sah (bisa lebih dari 6).
+- `window` null bila customer belum punya membership.
+- `reward` null sampai stamp ke-6. Setelahnya berisi `{ redemption_id, code, status, issued_at, used_at }`; kodenya ditunjukkan ke kasir dan voucher yang sama muncul di `GET /user/redemptions`. Voucher tidak kedaluwarsa.
+
 ## 5. Rapot grooming dan notifikasi (sudah ada)
 
 Untuk kelengkapan, endpoint customer lain yang sudah ada dan dijelaskan di dokumen admin:

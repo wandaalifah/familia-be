@@ -17,6 +17,7 @@ import { MedicalHistoryModule } from './service/medical-history/medical-history.
 import { UserModule } from './service/user/user.module';
 import { NotificationModule } from './service/notification/notification.module';
 import { GroomingModule } from './service/grooming/grooming.module';
+import { GroomingStampModule } from './service/grooming-stamp/grooming-stamp.module';
 import { CronModule } from './service/cron/cron.module';
 
 @Module({
@@ -42,6 +43,7 @@ import { CronModule } from './service/cron/cron.module';
     UserModule,
     NotificationModule,
     GroomingModule,
+    GroomingStampModule,
     CronModule,
   ],
   controllers: [AppController],
