@@ -30,14 +30,20 @@ const createTx = (initial: MembershipState | null) => {
       })),
       update: jest.fn(async ({ data }: { data: Record<string, any> }) => {
         if (data.points) state!.points += data.points.increment;
-        if (data.seasonal_points) state!.seasonal_points += data.seasonal_points.increment;
+        if (data.seasonal_points)
+          state!.seasonal_points += data.seasonal_points.increment;
         if (data.tierId) state!.tierId = data.tierId;
-        return { points: state!.points, seasonal_points: state!.seasonal_points };
+        return {
+          points: state!.points,
+          seasonal_points: state!.seasonal_points,
+        };
       }),
     },
     tiers: {
       findFirst: jest.fn(async () => {
-        const qualified = TIERS.filter((t) => t.required_points <= state!.seasonal_points);
+        const qualified = TIERS.filter(
+          (t) => t.required_points <= state!.seasonal_points,
+        );
         return qualified.sort((a, b) => b.level - a.level)[0] ?? null;
       }),
     },
@@ -55,7 +61,12 @@ const createTx = (initial: MembershipState | null) => {
     },
   };
 
-  return { tx: tx as unknown as Prisma.TransactionClient, state, ledger, tierHistory };
+  return {
+    tx: tx as unknown as Prisma.TransactionClient,
+    state,
+    ledger,
+    tierHistory,
+  };
 };
 
 describe('applyPointsChange', () => {
@@ -72,7 +83,11 @@ describe('applyPointsChange', () => {
       type: PointTransactionType.EARNED,
     });
 
-    expect(state).toMatchObject({ points: 110, seasonal_points: 110, tierId: 'silver' });
+    expect(state).toMatchObject({
+      points: 110,
+      seasonal_points: 110,
+      tierId: 'silver',
+    });
     expect(ledger).toHaveLength(1);
     expect(tierHistory).toEqual([
       { membershipId: 'm1', oldTierId: 'bronze', newTierId: 'silver' },
@@ -81,7 +96,11 @@ describe('applyPointsChange', () => {
   });
 
   it('deducts points without touching seasonal points', async () => {
-    const { tx, state } = createTx({ points: 200, seasonal_points: 200, tierId: 'silver' });
+    const { tx, state } = createTx({
+      points: 200,
+      seasonal_points: 200,
+      tierId: 'silver',
+    });
 
     await applyPointsChange(tx, {
       membershipId: 'm1',
@@ -89,7 +108,11 @@ describe('applyPointsChange', () => {
       type: PointTransactionType.REDEEMED,
     });
 
-    expect(state).toMatchObject({ points: 120, seasonal_points: 200, tierId: 'silver' });
+    expect(state).toMatchObject({
+      points: 120,
+      seasonal_points: 200,
+      tierId: 'silver',
+    });
   });
 
   it('can add points that do not count toward the tier', async () => {
@@ -107,13 +130,21 @@ describe('applyPointsChange', () => {
     });
 
     // 600 would normally reach gold (500), but a gift must not move the member up
-    expect(state).toMatchObject({ points: 650, seasonal_points: 50, tierId: 'bronze' });
+    expect(state).toMatchObject({
+      points: 650,
+      seasonal_points: 50,
+      tierId: 'bronze',
+    });
     expect(ledger).toHaveLength(1);
     expect(tierHistory).toHaveLength(0);
   });
 
   it('throws when the balance would become negative', async () => {
-    const { tx, ledger } = createTx({ points: 10, seasonal_points: 10, tierId: 'bronze' });
+    const { tx, ledger } = createTx({
+      points: 10,
+      seasonal_points: 10,
+      tierId: 'bronze',
+    });
 
     await expect(
       applyPointsChange(tx, {
@@ -139,7 +170,11 @@ describe('applyPointsChange', () => {
   });
 
   it('rejects a zero amount', async () => {
-    const { tx } = createTx({ points: 0, seasonal_points: 0, tierId: 'bronze' });
+    const { tx } = createTx({
+      points: 0,
+      seasonal_points: 0,
+      tierId: 'bronze',
+    });
 
     await expect(
       applyPointsChange(tx, {
@@ -170,7 +205,11 @@ describe('applyPointsChange', () => {
   });
 
   it('keeps the tier and records no history when it is unchanged', async () => {
-    const { tx, tierHistory } = createTx({ points: 0, seasonal_points: 0, tierId: 'bronze' });
+    const { tx, tierHistory } = createTx({
+      points: 0,
+      seasonal_points: 0,
+      tierId: 'bronze',
+    });
 
     const result = await applyPointsChange(tx, {
       membershipId: 'm1',

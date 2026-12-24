@@ -7,33 +7,52 @@ import { issueUniqueCode } from '../../service/reward/issue-redemption-code';
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
-// Stamps needed for the one-time free grooming
+// Stamps needed for the free grooming of one membership year
 export const GROOMING_STAMP_TARGET = 6;
 // Fixed id of the coupon behind the reward. It is inactive and free, so it never shows up in the
 // member's coupon shop; redeem.job refuses it even if an admin switches it on.
 export const GROOMING_REWARD_COUPON_ID = 'grooming-stamp-reward';
 const REWARD_COUPON_TITLE = 'Gratis 1x Grooming';
-const REWARD_COUPON_DESCRIPTION = 'Hadiah setelah mengumpulkan 6 stamp grooming di tahun pertama keanggotaan';
+const REWARD_COUPON_DESCRIPTION =
+  'Hadiah setelah mengumpulkan 6 stamp grooming dalam satu tahun keanggotaan';
 const STAMP_TIME_ZONE = 'Asia/Jakarta';
 const AUTO_VOID_NOTE = 'Record is no longer a counted grooming record';
 
-export interface StampWindow {
+// One stamp card: a membership year. The first card starts the day the owner joined and a new
+// one opens on every anniversary, each with its own 6 stamps and its own free grooming.
+export interface StampCycle {
+  // 1 for the first membership year
+  index: number;
   start: Date;
-  // Exclusive: the start of the membership anniversary day
+  // Exclusive: the start of the next anniversary day
   end: Date;
 }
 
-// The first year of membership, in whole Jakarta calendar days, so a grooming done on the
-// day the member joined still counts however early in the day it was recorded.
-export const getStampWindow = (memberSince: Date): StampWindow => {
-  const start = dayjs(memberSince).tz(STAMP_TIME_ZONE).startOf('day');
-  return { start: start.toDate(), end: start.add(1, 'year').toDate() };
+// Whole Jakarta calendar days, so a grooming done on the day the member joined still counts
+// however early in the day it was recorded. Null before the membership started.
+export const getStampCycle = (
+  memberSince: Date,
+  at: Date,
+): StampCycle | null => {
+  const first = dayjs(memberSince).tz(STAMP_TIME_ZONE).startOf('day');
+  const when = dayjs(at).tz(STAMP_TIME_ZONE);
+  if (when.isBefore(first)) return null;
+
+  // diff() can be off by one around a 29 February start, so settle it against the real bounds
+  let years = Math.max(when.diff(first, 'year'), 0);
+  while (!when.isBefore(first.add(years + 1, 'year'))) years += 1;
+  while (years > 0 && when.isBefore(first.add(years, 'year'))) years -= 1;
+
+  return {
+    index: years + 1,
+    start: first.add(years, 'year').toDate(),
+    end: first.add(years + 1, 'year').toDate(),
+  };
 };
 
-export const isWithinStampWindow = (earnedAt: Date, memberSince: Date): boolean => {
-  const { start, end } = getStampWindow(memberSince);
-  return earnedAt >= start && earnedAt < end;
-};
+// A grooming counts from the day the membership started onwards, in whichever year it falls
+export const isStampEligible = (earnedAt: Date, memberSince: Date): boolean =>
+  getStampCycle(memberSince, earnedAt) !== null;
 
 export interface GroomingStampRecord {
   medicalHistoryId: string;
@@ -44,8 +63,8 @@ export interface GroomingStampRecord {
 
 // Keeps the stamp of one medical record in step with the record, inside the caller's
 // transaction. Safe to call after every create or update: it is idempotent per record.
-//  - a GROOMING record inside its owner's first membership year has exactly one stamp;
-//  - anything else (other type, outside the window, no membership) has none that counts;
+//  - a GROOMING record dated on or after its owner's membership start has exactly one stamp;
+//  - anything else (other type, before the membership, no membership) has none that counts;
 //  - a stamp an admin voided by hand is never revived.
 export const syncGroomingStamp = async (
   tx: Prisma.TransactionClient,
@@ -54,14 +73,19 @@ export const syncGroomingStamp = async (
   const { medicalHistoryId, userId, type, administeredAt } = record;
 
   const [existing, membership] = await Promise.all([
-    tx.grooming_stamp.findUnique({ where: { medical_historyId: medicalHistoryId } }),
-    tx.membership.findUnique({ where: { userId }, select: { created_at: true } }),
+    tx.grooming_stamp.findUnique({
+      where: { medical_historyId: medicalHistoryId },
+    }),
+    tx.membership.findUnique({
+      where: { userId },
+      select: { created_at: true },
+    }),
   ]);
 
   const counts =
     type === MedicalRecordType.GROOMING &&
     membership !== null &&
-    isWithinStampWindow(administeredAt, membership.created_at);
+    isStampEligible(administeredAt, membership.created_at);
 
   if (!counts) {
     if (existing && !existing.voided_at) {
@@ -87,29 +111,43 @@ export const syncGroomingStamp = async (
     update: { userId, earned_at: administeredAt, voided_at: null, note: null },
   });
 
-  await issueGroomingRewardIfEarned(tx, userId);
+  const cycle = getStampCycle(membership.created_at, administeredAt);
+  if (cycle) await issueGroomingRewardIfEarned(tx, userId, cycle);
 };
 
-export const countValidStamps = (tx: Prisma.TransactionClient, userId: string): Promise<number> =>
-  tx.grooming_stamp.count({ where: { userId, voided_at: null } });
+// Valid stamps of one card; without a cycle, every valid stamp the owner has
+export const countValidStamps = (
+  tx: Prisma.TransactionClient,
+  userId: string,
+  cycle?: Pick<StampCycle, 'start' | 'end'>,
+): Promise<number> =>
+  tx.grooming_stamp.count({
+    where: {
+      userId,
+      voided_at: null,
+      ...(cycle ? { earned_at: { gte: cycle.start, lt: cycle.end } } : {}),
+    },
+  });
 
-// Hands the owner the free grooming once the 6th valid stamp is in. It is a voucher in
-// redemption_history (code, ACTIVE then USED at the cashier, no expiry). Once per owner ever:
-// the unique userId on grooming_stamp_reward decides, and voiding stamps later does not take
-// it back. Returns whether a reward was issued by this call.
+// Hands the owner the free grooming of a membership year once that year's 6th valid stamp is
+// in. It is a voucher in redemption_history (code, ACTIVE then USED at the cashier, no expiry).
+// One per owner per year: the unique (userId, cycle) on grooming_stamp_reward decides, and
+// voiding stamps later does not take it back. Returns whether this call issued a reward.
 export const issueGroomingRewardIfEarned = async (
   tx: Prisma.TransactionClient,
   userId: string,
+  cycle: StampCycle,
 ): Promise<boolean> => {
   // Two transactions stamping the same owner at once cannot see each other's uncommitted stamp,
   // so both could count 5 and neither issue. Taking this row lock first makes the second one
   // wait until the first commits, then count 6.
   await tx.$queryRaw`SELECT id FROM membership WHERE "userId" = ${userId} FOR UPDATE`;
 
-  if ((await countValidStamps(tx, userId)) < GROOMING_STAMP_TARGET) return false;
+  if ((await countValidStamps(tx, userId, cycle)) < GROOMING_STAMP_TARGET)
+    return false;
 
   const issued = await tx.grooming_stamp_reward.findUnique({
-    where: { userId },
+    where: { userId_cycle: { userId, cycle: cycle.index } },
     select: { id: true },
   });
   if (issued) return false;
@@ -123,19 +161,28 @@ export const issueGroomingRewardIfEarned = async (
       points_cost: 0,
       is_active: false,
     },
-    update: {},
+    // Keeps the wording current for a coupon created by an earlier version
+    update: {
+      title: REWARD_COUPON_TITLE,
+      description: REWARD_COUPON_DESCRIPTION,
+    },
   });
 
   const code = await issueUniqueCode(tx);
   const redemption = await tx.redemption_history.create({
-    data: { userId, couponId: GROOMING_REWARD_COUPON_ID, points_spent: 0, code },
+    data: {
+      userId,
+      couponId: GROOMING_REWARD_COUPON_ID,
+      points_spent: 0,
+      code,
+    },
     select: { id: true },
   });
 
   // A concurrent request may have issued it between the check and here: skipDuplicates makes
   // the loser a no-op instead of aborting the transaction, and it drops its extra voucher.
   const { count } = await tx.grooming_stamp_reward.createMany({
-    data: [{ userId, redemptionId: redemption.id }],
+    data: [{ userId, cycle: cycle.index, redemptionId: redemption.id }],
     skipDuplicates: true,
   });
   if (count === 0) {

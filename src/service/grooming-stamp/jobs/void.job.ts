@@ -30,7 +30,13 @@ export const JVoidStampJob = async (
 
     return await prisma.grooming_stamp.findUniqueOrThrow({
       where: { id: stampId },
-      select: { id: true, earned_at: true, source: true, note: true, voided_at: true },
+      select: {
+        id: true,
+        earned_at: true,
+        source: true,
+        note: true,
+        voided_at: true,
+      },
     });
   } catch (error) {
     console.error('Error in JVoidStampJob:', error);

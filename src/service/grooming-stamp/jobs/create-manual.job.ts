@@ -2,13 +2,13 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { GroomingStampSource } from '@prisma/client';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import {
-  isWithinStampWindow,
+  getStampCycle,
   issueGroomingRewardIfEarned,
 } from '../../../common/loyalty/grooming-stamp';
 import { CCreateManualStampDto, StampItem } from '../dto/stamp.dto';
 
-// Adds a stamp by hand. It follows the same rules as an automatic one (first membership
-// year) and can trigger the one-time reward, in the same transaction.
+// Adds a stamp by hand. It follows the same rules as an automatic one (dated from the
+// membership start onwards) and can trigger that year's reward, in the same transaction.
 export const JCreateManualStampJob = async (
   prisma: PrismaService,
   adminId: string,
@@ -29,9 +29,10 @@ export const JCreateManualStampJob = async (
       if (!membership) {
         throw new NotFoundException('Membership not found for this customer');
       }
-      if (!isWithinStampWindow(earnedAt, membership.created_at)) {
+      const cycle = getStampCycle(membership.created_at, earnedAt);
+      if (!cycle) {
         throw new BadRequestException(
-          'earned_at must be within the first year of the membership',
+          'earned_at must not be before the membership started',
         );
       }
 
@@ -43,10 +44,20 @@ export const JCreateManualStampJob = async (
           note: body.note,
           created_by: adminId,
         },
-        select: { id: true, earned_at: true, source: true, note: true, voided_at: true },
+        select: {
+          id: true,
+          earned_at: true,
+          source: true,
+          note: true,
+          voided_at: true,
+        },
       });
 
-      const rewardIssued = await issueGroomingRewardIfEarned(tx, body.userId);
+      const rewardIssued = await issueGroomingRewardIfEarned(
+        tx,
+        body.userId,
+        cycle,
+      );
       return { ...stamp, reward_issued: rewardIssued };
     });
   } catch (error) {

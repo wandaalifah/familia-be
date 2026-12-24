@@ -349,22 +349,25 @@ Item:
 
 ### `GET /user/grooming-stamps` [BARU]
 
-Kartu stamp grooming milik customer yang login. Setiap record grooming di tahun pertama keanggotaan (dihitung dari `membership.created_at`, hari Jakarta) menjadi 1 stamp, dihitung per owner. 6 stamp = 1x grooming gratis, **hanya sekali** seumur hidup.
+Kartu stamp grooming milik customer yang login. Setiap record grooming menjadi 1 stamp, dihitung per owner. Kartu berganti setiap tahun keanggotaan (dari `membership.created_at`, hari Jakarta; kartu baru dibuka tiap ulang tahun keanggotaan). 6 stamp dalam satu kartu = 1x grooming gratis, **satu per owner per tahun keanggotaan**.
 
 ```json
 {
   "target": 6,
+  "cycle": 1,
   "count": 2,
   "remaining": 4,
-  "window": { "start": "2026-03-09T17:00:00.000Z", "end": "2027-03-09T17:00:00.000Z", "is_open": true },
+  "window": { "start": "2026-03-09T17:00:00.000Z", "end": "2027-03-09T17:00:00.000Z" },
   "reward": null,
+  "unused_rewards": [],
   "stamps": [{ "id": "uuid", "earned_at": "2026-05-01T03:00:00.000Z", "source": "RECORD" }]
 }
 ```
 
-- `count` maksimal 6; `stamps` memuat semua stamp yang masih sah (bisa lebih dari 6).
-- `window` null bila customer belum punya membership.
-- `reward` null sampai stamp ke-6. Setelahnya berisi `{ redemption_id, code, status, issued_at, used_at }`; kodenya ditunjukkan ke kasir dan voucher yang sama muncul di `GET /user/redemptions`. Voucher tidak kedaluwarsa.
+- `cycle` adalah tahun keanggotaan yang sedang berjalan (1 = tahun pertama); `window` adalah periode kartu itu (`end` = awal kartu berikutnya). Keduanya null bila customer belum punya membership.
+- `count` maksimal 6; `stamps` memuat semua stamp sah di kartu ini (bisa lebih dari 6).
+- `reward` null sampai stamp ke-6 di kartu ini. Setelahnya berisi `{ redemption_id, cycle, code, status, issued_at, used_at }`; kodenya ditunjukkan ke kasir dan voucher yang sama muncul di `GET /user/redemptions`. Voucher tidak kedaluwarsa.
+- `unused_rewards`: voucher dari tahun sebelumnya yang belum dipakai (`status = ACTIVE`), terbaru dulu, bentuknya sama dengan `reward`. Tampilkan agar tidak terlewat.
 
 ## 5. Rapot grooming dan notifikasi (sudah ada)
 

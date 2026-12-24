@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { GroomingStampSource, RedemptionStatus } from '@prisma/client';
 import { createManualStampSchema, voidStampSchema } from './dto/stamp.dto';
 import { JGetStampProgressJob } from './jobs/progress.job';
@@ -24,13 +28,19 @@ afterEach(() => jest.restoreAllMocks());
 
 describe('stamp dto', () => {
   it('requires a note for a manual stamp and for a void', () => {
-    expect(createManualStampSchema.safeParse({ userId: USER_ID, note: ' ' }).success).toBe(false);
+    expect(
+      createManualStampSchema.safeParse({ userId: USER_ID, note: ' ' }).success,
+    ).toBe(false);
     expect(voidStampSchema.safeParse({}).success).toBe(false);
-    expect(voidStampSchema.safeParse({ note: 'Salah input' }).success).toBe(true);
+    expect(voidStampSchema.safeParse({ note: 'Salah input' }).success).toBe(
+      true,
+    );
   });
 
   it('rejects a userId that is not a uuid', () => {
-    expect(createManualStampSchema.safeParse({ userId: 'x', note: 'ok' }).success).toBe(false);
+    expect(
+      createManualStampSchema.safeParse({ userId: 'x', note: 'ok' }).success,
+    ).toBe(false);
   });
 });
 
@@ -43,16 +53,28 @@ describe('JGetStampProgressJob', () => {
     voided_at: voided ? new Date() : null,
   });
 
-  const build = (options: { stamps?: unknown[]; membership?: unknown; reward?: unknown } = {}) => {
+  const build = (
+    options: {
+      stamps?: unknown[];
+      membership?: unknown;
+      rewards?: unknown[];
+    } = {},
+  ) => {
     const findMany = jest.fn().mockResolvedValue(options.stamps ?? []);
     const prisma = {
       membership: {
         findFirst: jest
           .fn()
-          .mockResolvedValue('membership' in options ? options.membership : { created_at: MEMBER_SINCE }),
+          .mockResolvedValue(
+            'membership' in options
+              ? options.membership
+              : { created_at: MEMBER_SINCE },
+          ),
       },
       grooming_stamp: { findMany },
-      grooming_stamp_reward: { findUnique: jest.fn().mockResolvedValue(options.reward ?? null) },
+      grooming_stamp_reward: {
+        findMany: jest.fn().mockResolvedValue(options.rewards ?? []),
+      },
     };
     return { prisma: prisma as never, findMany };
   };
@@ -62,9 +84,18 @@ describe('JGetStampProgressJob', () => {
 
     const result = await JGetStampProgressJob(prisma, USER_ID);
 
-    expect(result).toMatchObject({ target: 6, count: 2, remaining: 4, reward: null });
+    expect(result).toMatchObject({
+      target: 6,
+      count: 2,
+      remaining: 4,
+      reward: null,
+    });
     expect(result.stamps[0]).not.toHaveProperty('note');
-    expect(findMany.mock.calls[0][0].where).toEqual({ userId: USER_ID, voided_at: null });
+    const where = findMany.mock.calls[0][0].where;
+    expect(where).toMatchObject({ userId: USER_ID, voided_at: null });
+    expect(where.earned_at.gte).toEqual(new Date('2026-03-09T17:00:00Z'));
+    expect(where.earned_at.lt).toEqual(new Date('2027-03-09T17:00:00Z'));
+    expect(result).toMatchObject({ cycle: 1, unused_rewards: [] });
   });
 
   it('caps the count at the target but keeps every stamp listed', async () => {
@@ -79,22 +110,72 @@ describe('JGetStampProgressJob', () => {
 
   it('shows the reward voucher once issued', async () => {
     const reward = {
+      cycle: 1,
       issued_at: new Date('2026-08-01T00:00:00Z'),
-      redemption: { id: 'red-1', code: 'FVC-AAAA-BBBB', status: RedemptionStatus.ACTIVE, used_at: null },
+      redemption: {
+        id: 'red-1',
+        code: 'FVC-AAAA-BBBB',
+        status: RedemptionStatus.ACTIVE,
+        used_at: null,
+      },
     };
-    const { prisma } = build({ reward });
+    const { prisma } = build({ rewards: [reward] });
 
     const result = await JGetStampProgressJob(prisma, USER_ID);
 
-    expect(result.reward).toMatchObject({ redemption_id: 'red-1', code: 'FVC-AAAA-BBBB', status: 'ACTIVE' });
+    expect(result.reward).toMatchObject({
+      redemption_id: 'red-1',
+      code: 'FVC-AAAA-BBBB',
+      status: 'ACTIVE',
+    });
+  });
+
+  it('carries an unused reward from an earlier year over to the next card', async () => {
+    const old = {
+      cycle: 1,
+      issued_at: new Date('2026-08-01T00:00:00Z'),
+      redemption: {
+        id: 'red-old',
+        code: 'FVC-OLD',
+        status: RedemptionStatus.ACTIVE,
+        used_at: null,
+      },
+    };
+    const used = {
+      cycle: 2,
+      issued_at: new Date('2027-08-01T00:00:00Z'),
+      redemption: {
+        id: 'red-used',
+        code: 'FVC-USED',
+        status: RedemptionStatus.USED,
+        used_at: new Date(),
+      },
+    };
+    const { prisma } = build({
+      membership: { created_at: new Date('2025-01-01T00:00:00Z') },
+      rewards: [used, old],
+    });
+
+    const result = await JGetStampProgressJob(prisma, USER_ID);
+
+    expect(result.cycle).toBe(2);
+    expect(result.reward).toMatchObject({ cycle: 2, status: 'USED' });
+    expect(result.unused_rewards.map((r) => r.redemption_id)).toEqual([
+      'red-old',
+    ]);
   });
 
   it('lets an admin see voided stamps with their notes', async () => {
-    const { prisma, findMany } = build({ stamps: [stamp('a'), stamp('b', true)] });
+    const { prisma, findMany } = build({
+      stamps: [stamp('a'), stamp('b', true)],
+    });
 
-    const result = await JGetStampProgressJob(prisma, USER_ID, { forAdmin: true });
+    const result = await JGetStampProgressJob(prisma, USER_ID, {
+      forAdmin: true,
+    });
 
-    expect(findMany.mock.calls[0][0].where).toEqual({ userId: USER_ID });
+    expect(findMany.mock.calls[0][0].where).toMatchObject({ userId: USER_ID });
+    expect(findMany.mock.calls[0][0].where).not.toHaveProperty('voided_at');
     expect(result.count).toBe(1);
     expect(result.stamps[1]).toMatchObject({ note: 'Salah input' });
   });
@@ -106,22 +187,29 @@ describe('JGetStampProgressJob', () => {
       count: 0,
       window: null,
     });
-    await expect(JGetStampProgressJob(prisma, USER_ID, { requireMembership: true })).rejects.toThrow(
-      NotFoundException,
-    );
+    await expect(
+      JGetStampProgressJob(prisma, USER_ID, { requireMembership: true }),
+    ).rejects.toThrow(NotFoundException);
   });
 });
 
 describe('JCreateManualStampJob', () => {
   const build = (membership: unknown = { created_at: MEMBER_SINCE }) => {
-    const create = jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({
-      id: 's-1',
-      voided_at: null,
-      ...data,
-    }));
-    const tx = { membership: { findFirst: jest.fn().mockResolvedValue(membership) }, grooming_stamp: { create } };
+    const create = jest.fn(
+      async ({ data }: { data: Record<string, unknown> }) => ({
+        id: 's-1',
+        voided_at: null,
+        ...data,
+      }),
+    );
+    const tx = {
+      membership: { findFirst: jest.fn().mockResolvedValue(membership) },
+      grooming_stamp: { create },
+    };
     const prisma = {
-      $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+      $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) =>
+        callback(tx),
+      ),
     };
     return { prisma: prisma as never, create };
   };
@@ -144,14 +232,14 @@ describe('JCreateManualStampJob', () => {
     expect(issueGroomingRewardIfEarned).toHaveBeenCalled();
   });
 
-  it('refuses a date outside the first membership year', async () => {
+  it('refuses a date before the membership started', async () => {
     const { prisma, create } = build();
 
     await expect(
       JCreateManualStampJob(prisma, 'admin-1', {
         userId: USER_ID,
-        earned_at: '2027-06-01T00:00:00.000Z',
-        note: 'Terlambat',
+        earned_at: '2026-01-01T00:00:00.000Z',
+        note: 'Terlalu awal',
       }),
     ).rejects.toThrow(BadRequestException);
     expect(create).not.toHaveBeenCalled();
@@ -162,7 +250,11 @@ describe('JCreateManualStampJob', () => {
     const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
 
     await expect(
-      JCreateManualStampJob(prisma, 'admin-1', { userId: USER_ID, earned_at: tomorrow, note: 'Besok' }),
+      JCreateManualStampJob(prisma, 'admin-1', {
+        userId: USER_ID,
+        earned_at: tomorrow,
+        note: 'Besok',
+      }),
     ).rejects.toThrow(BadRequestException);
     expect(create).not.toHaveBeenCalled();
   });
@@ -171,7 +263,10 @@ describe('JCreateManualStampJob', () => {
     const { prisma } = build(null);
 
     await expect(
-      JCreateManualStampJob(prisma, 'admin-1', { userId: USER_ID, note: 'Tanpa member' }),
+      JCreateManualStampJob(prisma, 'admin-1', {
+        userId: USER_ID,
+        note: 'Tanpa member',
+      }),
     ).rejects.toThrow(NotFoundException);
   });
 });
@@ -182,8 +277,12 @@ describe('JVoidStampJob', () => {
     const prisma = {
       grooming_stamp: {
         updateMany,
-        findUnique: jest.fn().mockResolvedValue(options.exists === false ? null : { id: 's-1' }),
-        findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 's-1', voided_at: new Date() }),
+        findUnique: jest
+          .fn()
+          .mockResolvedValue(options.exists === false ? null : { id: 's-1' }),
+        findUniqueOrThrow: jest
+          .fn()
+          .mockResolvedValue({ id: 's-1', voided_at: new Date() }),
       },
     };
     return { prisma: prisma as never, updateMany };
@@ -201,11 +300,13 @@ describe('JVoidStampJob', () => {
   });
 
   it('answers 409 for a stamp that is already voided and 404 for an unknown one', async () => {
-    await expect(JVoidStampJob(build({ count: 0 }).prisma, 'a', 's-1', { note: 'x' })).rejects.toThrow(
-      ConflictException,
-    );
     await expect(
-      JVoidStampJob(build({ count: 0, exists: false }).prisma, 'a', 's-9', { note: 'x' }),
+      JVoidStampJob(build({ count: 0 }).prisma, 'a', 's-1', { note: 'x' }),
+    ).rejects.toThrow(ConflictException);
+    await expect(
+      JVoidStampJob(build({ count: 0, exists: false }).prisma, 'a', 's-9', {
+        note: 'x',
+      }),
     ).rejects.toThrow(NotFoundException);
   });
 });

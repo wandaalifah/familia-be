@@ -1,4 +1,4 @@
-import { GROOMING_STAMP_TARGET, isWithinStampWindow } from './grooming-stamp';
+import { GROOMING_STAMP_TARGET, getStampCycle } from './grooming-stamp';
 
 export interface BackfillRecord {
   id: string;
@@ -13,18 +13,18 @@ export interface BackfillInput {
   memberSince: Map<string, Date>;
   // Records that already have a stamp row, voided or not: left exactly as they are
   stampedRecordIds: Set<string>;
-  // Valid (not voided) stamps each owner already has
-  validStampsByOwner: Map<string, number>;
-  // Owners who already got the one-time reward
-  rewardedOwners: Set<string>;
+  // Valid (not voided) stamps that already exist
+  validStamps: { userId: string; earnedAt: Date }[];
+  // Rewards already issued, one per owner per membership year
+  rewarded: { userId: string; cycle: number }[];
 }
 
 export interface OwnerBackfillPlan {
   userId: string;
   // Records to stamp, oldest first so the reward lands on the true 6th grooming
   recordIds: string[];
-  validAfter: number;
-  willIssueReward: boolean;
+  // Membership years that reach the target and have no reward yet
+  rewardCycles: number[];
 }
 
 export interface BackfillPlan {
@@ -33,7 +33,7 @@ export interface BackfillPlan {
     groomingRecords: number;
     alreadyStamped: number;
     ownerWithoutMembership: number;
-    outsideWindow: number;
+    beforeMembership: number;
     stampsToCreate: number;
     ownersAffected: number;
     rewardsToIssue: number;
@@ -46,7 +46,7 @@ export const planGroomingBackfill = (input: BackfillInput): BackfillPlan => {
     groomingRecords: input.records.length,
     alreadyStamped: 0,
     ownerWithoutMembership: 0,
-    outsideWindow: 0,
+    beforeMembership: 0,
     stampsToCreate: 0,
     ownersAffected: 0,
     rewardsToIssue: 0,
@@ -63,28 +63,53 @@ export const planGroomingBackfill = (input: BackfillInput): BackfillPlan => {
       totals.ownerWithoutMembership += 1;
       continue;
     }
-    if (!isWithinStampWindow(record.administeredAt, since)) {
-      totals.outsideWindow += 1;
+    if (!getStampCycle(since, record.administeredAt)) {
+      totals.beforeMembership += 1;
       continue;
     }
     pending.set(record.userId, [...(pending.get(record.userId) ?? []), record]);
   }
 
-  const owners = [...pending.entries()].map(([userId, records]): OwnerBackfillPlan => {
-    const ordered = [...records].sort(
-      (a, b) => a.administeredAt.getTime() - b.administeredAt.getTime() || a.id.localeCompare(b.id),
-    );
-    const validAfter = (input.validStampsByOwner.get(userId) ?? 0) + ordered.length;
-    return {
-      userId,
-      recordIds: ordered.map((record) => record.id),
-      validAfter,
-      willIssueReward: !input.rewardedOwners.has(userId) && validAfter >= GROOMING_STAMP_TARGET,
-    };
-  });
+  const rewarded = new Set(input.rewarded.map((r) => `${r.userId}:${r.cycle}`));
 
-  totals.stampsToCreate = owners.reduce((sum, owner) => sum + owner.recordIds.length, 0);
+  const owners = [...pending.entries()].map(
+    ([userId, records]): OwnerBackfillPlan => {
+      const since = input.memberSince.get(userId) as Date;
+      const ordered = [...records].sort(
+        (a, b) =>
+          a.administeredAt.getTime() - b.administeredAt.getTime() ||
+          a.id.localeCompare(b.id),
+      );
+      const perCycle = new Map<number, number>();
+      const add = (at: Date) => {
+        const cycle = getStampCycle(since, at);
+        if (cycle)
+          perCycle.set(cycle.index, (perCycle.get(cycle.index) ?? 0) + 1);
+      };
+      input.validStamps
+        .filter((s) => s.userId === userId)
+        .forEach((s) => add(s.earnedAt));
+      ordered.forEach((r) => add(r.administeredAt));
+      const rewardCycles = [...perCycle.entries()]
+        .filter(
+          ([cycle, count]) =>
+            count >= GROOMING_STAMP_TARGET &&
+            !rewarded.has(`${userId}:${cycle}`),
+        )
+        .map(([cycle]) => cycle)
+        .sort((x, y) => x - y);
+      return { userId, recordIds: ordered.map((r) => r.id), rewardCycles };
+    },
+  );
+
+  totals.stampsToCreate = owners.reduce(
+    (sum, owner) => sum + owner.recordIds.length,
+    0,
+  );
   totals.ownersAffected = owners.length;
-  totals.rewardsToIssue = owners.filter((owner) => owner.willIssueReward).length;
+  totals.rewardsToIssue = owners.reduce(
+    (sum, owner) => sum + owner.rewardCycles.length,
+    0,
+  );
   return { owners, totals };
 };

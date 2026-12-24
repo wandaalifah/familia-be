@@ -104,7 +104,7 @@ model users {
   redemptions           redemption_history[]
   notifications         notification_history[]
   grooming_stamps       grooming_stamp[]
-  grooming_reward       grooming_stamp_reward?
+  grooming_rewards      grooming_stamp_reward[]
 }
 
 model pet {
@@ -308,9 +308,9 @@ enum GroomingStampSource {
   MANUAL // Added by an admin, with a note
 }
 
-// One stamp per grooming record, counted per owner (all pets together). Only stamps with
-// earned_at inside the owner's first year of membership (membership.created_at + 1 year) count
-// towards the reward, so the window is derived rather than stored.
+// One stamp per grooming record, counted per owner (all pets together). A stamp belongs to the
+// membership year its earned_at falls in (membership.created_at + n years), derived rather than
+// stored, and each year's first 6 valid stamps earn that year's free grooming.
 model grooming_stamp {
   id                String              @id @default(uuid())
   userId            String
@@ -329,14 +329,17 @@ model grooming_stamp {
   @@index([userId, earned_at])
 }
 
-// Marks that an owner already got the free grooming: at most one per owner ever (unique userId).
-// The reward itself is a voucher in redemption_history, so it follows the normal coupon flow
-// (code, ACTIVE then USED at the cashier) and never expires.
+// Marks that an owner already got the free grooming of one membership year (cycle 1 is the first
+// year): at most one per owner per year. The reward itself is a voucher in redemption_history, so
+// it follows the normal coupon flow (code, ACTIVE then USED at the cashier) and never expires.
 model grooming_stamp_reward {
   id           String             @id @default(uuid())
-  userId       String             @unique
+  userId       String
   users        users              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cycle        Int
   redemptionId String             @unique
   redemption   redemption_history @relation(fields: [redemptionId], references: [id], onDelete: Cascade)
   issued_at    DateTime           @default(now())
+
+  @@unique([userId, cycle])
 }

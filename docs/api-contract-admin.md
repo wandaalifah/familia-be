@@ -248,12 +248,12 @@ Response `data`: `{ broadcast_id, recipients, scheduled_at }`. Jika ada `userIds
 
 ## Grooming Stamps — `/admin/grooming-stamps` **[NEW]**
 
-Stamp dibuat otomatis saat record medis bertipe GROOMING dibuat atau diubah (dibatalkan otomatis bila record dihapus, tipenya berubah, atau tanggalnya keluar dari tahun pertama keanggotaan). Stamp ke-6 menerbitkan satu voucher "Gratis 1x Grooming" per owner, sekali seumur hidup. Voucher ditandai terpakai di kasir lewat endpoint redemption yang sudah ada (`PATCH /admin/reward/redemptions/:id/use`), bukan endpoint baru.
+Stamp dibuat otomatis saat record medis bertipe GROOMING dibuat atau diubah (dibatalkan otomatis bila record dihapus, tipenya berubah, atau tanggalnya sebelum keanggotaan dimulai). Kartu berganti tiap tahun keanggotaan; stamp ke-6 di satu kartu menerbitkan satu voucher "Gratis 1x Grooming" (satu per owner per tahun keanggotaan, tidak kedaluwarsa). Voucher ditandai terpakai di kasir lewat endpoint redemption yang sudah ada (`PATCH /admin/reward/redemptions/:id/use`), bukan endpoint baru.
 
 | Method | Path | Keterangan |
 |---|---|---|
-| GET | `/admin/grooming-stamps/owner/:userId` | Kartu stamp owner. Berisi juga stamp yang di-void beserta `note` dan `voided_at`. 404 bila owner tanpa membership |
-| POST | `/admin/grooming-stamps` | Tambah stamp manual. Body: `{ userId, earned_at?, note }`. `note` wajib; `earned_at` default sekarang dan harus di tahun pertama keanggotaan (400 bila tidak). Respons memuat `reward_issued` |
+| GET | `/admin/grooming-stamps/owner/:userId` | Kartu stamp owner untuk tahun keanggotaan berjalan (`cycle`, `window`, `unused_rewards` seperti endpoint customer). Berisi juga stamp yang di-void beserta `note` dan `voided_at`. 404 bila owner tanpa membership |
+| POST | `/admin/grooming-stamps` | Tambah stamp manual. Body: `{ userId, earned_at?, note }`. `note` wajib; `earned_at` default sekarang dan tidak boleh sebelum keanggotaan dimulai atau di masa depan (400). Respons memuat `reward_issued` |
 | POST | `/admin/grooming-stamps/:id/void` | Batalkan stamp. Body: `{ note }` wajib. 404 bila tidak ada, 409 bila sudah di-void. Reward yang sudah terbit tidak ditarik |
 
 Kupon dasar reward (`id = grooming-stamp-reward`) nonaktif dan tidak bisa ditebus dengan poin, jangan diaktifkan dari halaman kupon.

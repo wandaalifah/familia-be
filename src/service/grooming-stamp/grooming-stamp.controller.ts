@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Param, Post, Request, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Request,
+  UseGuards,
+} from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { GroomingStampService } from './grooming-stamp.service';
 import { CCreateManualStampDto, CVoidStampDto } from './dto/stamp.dto';
@@ -17,7 +25,11 @@ export class UserGroomingStampController {
   @Get()
   async getMyStamps(@Request() req: any): Promise<IGlobalResponseDto> {
     const result = await this.stampService.getMyProgress(req.user.id);
-    return { status: true, message: 'Success get grooming stamps', data: result };
+    return {
+      status: true,
+      message: 'Success get grooming stamps',
+      data: result,
+    };
   }
 }
 
@@ -28,9 +40,15 @@ export class AdminGroomingStampController {
   constructor(private readonly stampService: GroomingStampService) {}
 
   @Get('/owner/:userId')
-  async getOwnerStamps(@Param('userId') userId: string): Promise<IGlobalResponseDto> {
+  async getOwnerStamps(
+    @Param('userId') userId: string,
+  ): Promise<IGlobalResponseDto> {
     const result = await this.stampService.getOwnerProgress(userId);
-    return { status: true, message: 'Success get grooming stamps', data: result };
+    return {
+      status: true,
+      message: 'Success get grooming stamps',
+      data: result,
+    };
   }
 
   @Post()
@@ -39,7 +57,11 @@ export class AdminGroomingStampController {
     @Body() body: CCreateManualStampDto,
   ): Promise<IGlobalResponseDto> {
     const result = await this.stampService.createManualStamp(req.user.id, body);
-    return { status: true, message: 'Success add grooming stamp', data: result };
+    return {
+      status: true,
+      message: 'Success add grooming stamp',
+      data: result,
+    };
   }
 
   @Post('/:id/void')
@@ -49,6 +71,10 @@ export class AdminGroomingStampController {
     @Body() body: CVoidStampDto,
   ): Promise<IGlobalResponseDto> {
     const result = await this.stampService.voidStamp(req.user.id, id, body);
-    return { status: true, message: 'Success void grooming stamp', data: result };
+    return {
+      status: true,
+      message: 'Success void grooming stamp',
+      data: result,
+    };
   }
 }

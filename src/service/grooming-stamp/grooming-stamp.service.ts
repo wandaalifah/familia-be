@@ -12,7 +12,10 @@ export class GroomingStampService {
   getMyProgress = (userId: string) => JGetStampProgressJob(this.prisma, userId);
 
   getOwnerProgress = (userId: string) =>
-    JGetStampProgressJob(this.prisma, userId, { forAdmin: true, requireMembership: true });
+    JGetStampProgressJob(this.prisma, userId, {
+      forAdmin: true,
+      requireMembership: true,
+    });
 
   createManualStamp = (adminId: string, body: CCreateManualStampDto) =>
     JCreateManualStampJob(this.prisma, adminId, body);

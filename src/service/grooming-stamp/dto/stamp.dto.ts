@@ -8,7 +8,7 @@ const noteSchema = z.string().trim().min(1).max(NOTE_MAX_LENGTH);
 // Admin adds a stamp by hand (e.g. a grooming that was not entered as a record)
 export const createManualStampSchema = z.object({
   userId: z.uuid(),
-  // Defaults to now; must fall inside the owner's first membership year
+  // Defaults to now; must not be before the owner's membership started
   earned_at: z.iso.datetime().optional(),
   // Why it was added; kept for the audit trail
   note: noteSchema,
@@ -16,7 +16,9 @@ export const createManualStampSchema = z.object({
 
 export const voidStampSchema = z.object({ note: noteSchema });
 
-export class CCreateManualStampDto extends createZodDto(createManualStampSchema) {}
+export class CCreateManualStampDto extends createZodDto(
+  createManualStampSchema,
+) {}
 export class CVoidStampDto extends createZodDto(voidStampSchema) {}
 
 export interface StampItem {
@@ -30,6 +32,8 @@ export interface StampItem {
 
 export interface StampReward {
   redemption_id: string;
+  // The membership year (1 = first year) this free grooming was earned in
+  cycle: number;
   code: string | null;
   status: RedemptionStatus;
   issued_at: Date;
@@ -38,12 +42,16 @@ export interface StampReward {
 
 export interface StampProgress {
   target: number;
-  // Valid stamps, capped at the target
+  // The running membership year, 1 for the first; null when the owner has no membership
+  cycle: number | null;
+  // Valid stamps of this year, capped at the target
   count: number;
   remaining: number;
-  // Null when the owner has no membership
-  window: { start: Date; end: Date; is_open: boolean } | null;
-  // Null until the 6th stamp is in
+  // This year's card; ends where the next year's card begins. Null without a membership
+  window: { start: Date; end: Date } | null;
+  // Null until this year's 6th stamp is in
   reward: StampReward | null;
+  // Free groomings from earlier years that are still waiting to be used
+  unused_rewards: StampReward[];
   stamps: StampItem[];
 }
