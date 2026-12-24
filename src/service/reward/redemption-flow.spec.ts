@@ -4,6 +4,7 @@ import { JRedeemRewardJob } from './jobs/redeem.job';
 import { JUseRedemptionJob } from './jobs/redemption-use.job';
 import { JGetRedemptionByCodeJob } from './jobs/redemption-by-code.job';
 import { generateRedemptionCode } from './redemption-code';
+import { GROOMING_REWARD_COUPON_ID } from '../../common/loyalty/grooming-stamp';
 import { applyPointsChange } from '../../common/loyalty/points-ledger';
 
 jest.mock('../../common/loyalty/points-ledger', () => ({ applyPointsChange: jest.fn() }));
@@ -96,6 +97,17 @@ describe('JRedeemRewardJob', () => {
     );
     expect(create).not.toHaveBeenCalled();
     expect(applyPointsChange).not.toHaveBeenCalled();
+  });
+
+  it('never sells the free grooming reward for points, even when it is switched on', async () => {
+    const { prisma, create } = build({
+      coupon: { ...coupon, id: GROOMING_REWARD_COUPON_ID, points_cost: 0, is_active: true },
+    });
+
+    await expect(
+      JRedeemRewardJob(prisma, GROOMING_REWARD_COUPON_ID, { userId: USER_ID }),
+    ).rejects.toThrow(BadRequestException);
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('rejects an unknown coupon', async () => {

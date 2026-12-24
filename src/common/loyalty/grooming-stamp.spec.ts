@@ -1,5 +1,11 @@
 import { MedicalRecordType } from '@prisma/client';
-import { getStampWindow, isWithinStampWindow, syncGroomingStamp } from './grooming-stamp';
+import {
+  getStampWindow,
+  GROOMING_REWARD_COUPON_ID,
+  isWithinStampWindow,
+  issueGroomingRewardIfEarned,
+  syncGroomingStamp,
+} from './grooming-stamp';
 
 // 10 March 2026, 02:00 in Jakarta (19:00 UTC the day before)
 const MEMBER_SINCE = new Date('2026-03-09T19:00:00Z');
@@ -40,6 +46,7 @@ const buildTx = (options: { existing?: Record<string, unknown> | null; member?: 
       findUnique: jest.fn().mockResolvedValue(options.existing ?? null),
       upsert: jest.fn().mockResolvedValue(undefined),
       update: jest.fn().mockResolvedValue(undefined),
+      count: jest.fn().mockResolvedValue(0),
     },
     membership: {
       findUnique: jest
@@ -130,5 +137,79 @@ describe('syncGroomingStamp', () => {
     await syncGroomingStamp(client, record());
 
     expect(tx.grooming_stamp.upsert).not.toHaveBeenCalled();
+  });
+});
+
+const buildRewardTx = (options: { stamps?: number; issued?: boolean; created?: number } = {}) => {
+  const tx = {
+    grooming_stamp: { count: jest.fn().mockResolvedValue(options.stamps ?? 6) },
+    grooming_stamp_reward: {
+      findUnique: jest.fn().mockResolvedValue(options.issued ? { id: 'r-1' } : null),
+      createMany: jest.fn().mockResolvedValue({ count: options.created ?? 1 }),
+    },
+    coupon: { upsert: jest.fn().mockResolvedValue(undefined) },
+    redemption_history: {
+      findUnique: jest.fn().mockResolvedValue(null),
+      create: jest.fn().mockResolvedValue({ id: 'red-1' }),
+      delete: jest.fn().mockResolvedValue(undefined),
+    },
+  };
+  return { tx, client: tx as never };
+};
+
+describe('issueGroomingRewardIfEarned', () => {
+  it('issues a free, never-expiring voucher on the 6th stamp', async () => {
+    const { tx, client } = buildRewardTx();
+
+    await expect(issueGroomingRewardIfEarned(client, 'user-1')).resolves.toBe(true);
+
+    expect(tx.coupon.upsert.mock.calls[0][0].create).toMatchObject({
+      id: GROOMING_REWARD_COUPON_ID,
+      points_cost: 0,
+      is_active: false,
+    });
+    const data = tx.redemption_history.create.mock.calls[0][0].data;
+    expect(data).toMatchObject({ userId: 'user-1', points_spent: 0 });
+    expect(data.code).toMatch(/^FVC-/);
+    expect(data).not.toHaveProperty('expires_at');
+    expect(tx.grooming_stamp_reward.createMany.mock.calls[0][0].data).toEqual([
+      { userId: 'user-1', redemptionId: 'red-1' },
+    ]);
+  });
+
+  it('waits for the 6th stamp', async () => {
+    const { tx, client } = buildRewardTx({ stamps: 5 });
+
+    await expect(issueGroomingRewardIfEarned(client, 'user-1')).resolves.toBe(false);
+
+    expect(tx.redemption_history.create).not.toHaveBeenCalled();
+  });
+
+  it('never issues a second reward to the same owner', async () => {
+    const { tx, client } = buildRewardTx({ stamps: 9, issued: true });
+
+    await expect(issueGroomingRewardIfEarned(client, 'user-1')).resolves.toBe(false);
+
+    expect(tx.redemption_history.create).not.toHaveBeenCalled();
+  });
+
+  it('drops its voucher when a concurrent request issued the reward first', async () => {
+    const { tx, client } = buildRewardTx({ created: 0 });
+
+    await expect(issueGroomingRewardIfEarned(client, 'user-1')).resolves.toBe(false);
+
+    expect(tx.redemption_history.delete).toHaveBeenCalledWith({ where: { id: 'red-1' } });
+  });
+});
+
+describe('syncGroomingStamp reward', () => {
+  it('checks the reward after a counted stamp', async () => {
+    const { tx, client } = buildTx();
+
+    await syncGroomingStamp(client, record());
+
+    expect(tx.grooming_stamp.count).toHaveBeenCalledWith({
+      where: { userId: 'user-1', voided_at: null },
+    });
   });
 });

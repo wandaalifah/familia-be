@@ -269,6 +269,7 @@ model redemption_history {
   users        users            @relation(fields: [userId], references: [id], onDelete: Cascade)
   couponId     String
   coupon       coupon           @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  grooming_reward grooming_stamp_reward?
 
   // Voucher shown to the cashier. Null only on redemptions made before vouchers existed
   code         String?          @unique
@@ -328,15 +329,14 @@ model grooming_stamp {
   @@index([userId, earned_at])
 }
 
-// The free grooming. At most one per owner ever (unique userId), issued when the 6th valid stamp lands
+// Marks that an owner already got the free grooming: at most one per owner ever (unique userId).
+// The reward itself is a voucher in redemption_history, so it follows the normal coupon flow
+// (code, ACTIVE then USED at the cashier) and never expires.
 model grooming_stamp_reward {
-  id         String           @id @default(uuid())
-  userId     String           @unique
-  users      users            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  code       String           @unique // Voucher shown to the cashier
-  status     RedemptionStatus @default(ACTIVE)
-  issued_at  DateTime         @default(now())
-  expires_at DateTime
-  used_at    DateTime?
-  used_by    String?          // Id of the admin who marked it as used
+  id           String             @id @default(uuid())
+  userId       String             @unique
+  users        users              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  redemptionId String             @unique
+  redemption   redemption_history @relation(fields: [redemptionId], references: [id], onDelete: Cascade)
+  issued_at    DateTime           @default(now())
 }
