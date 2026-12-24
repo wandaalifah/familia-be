@@ -103,6 +103,8 @@ model users {
   pets                  pet[]                // Relation to pets
   redemptions           redemption_history[]
   notifications         notification_history[]
+  grooming_stamps       grooming_stamp[]
+  grooming_reward       grooming_stamp_reward?
 }
 
 model pet {
@@ -164,6 +166,7 @@ model medical_history {
   updated_at         DateTime          @updatedAt
 
   grooming_detail    grooming_detail?  // Report card, only when type == GROOMING
+  grooming_stamp     grooming_stamp?   // Stamp earned by this record, only when type == GROOMING
 
   @@index([petId])
   @@index([administered_at])
@@ -297,4 +300,43 @@ model notification_history {
   @@unique([petId, category, target_due_date])
   @@index([userId, is_read])
   @@index([broadcast_id])
+}
+
+enum GroomingStampSource {
+  RECORD // Earned automatically from a GROOMING medical record
+  MANUAL // Added by an admin, with a note
+}
+
+// One stamp per grooming record, counted per owner (all pets together). Only stamps with
+// earned_at inside the owner's first year of membership (membership.created_at + 1 year) count
+// towards the reward, so the window is derived rather than stored.
+model grooming_stamp {
+  id                String              @id @default(uuid())
+  userId            String
+  users             users               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Null for MANUAL stamps. Unique so a record can never be stamped twice; deleting the record drops its stamp
+  medical_historyId String?             @unique
+  medical_history   medical_history?    @relation(fields: [medical_historyId], references: [id], onDelete: Cascade)
+  source            GroomingStampSource @default(RECORD)
+  earned_at         DateTime            // The record's administered_at, so backfilled records land in the right year
+  note              String?             // Required reason for MANUAL stamps and voids
+  created_by        String?             // Id of the admin for MANUAL stamps
+  voided_at         DateTime?           // Set instead of deleting when an admin voids it or the record stops being GROOMING
+  voided_by         String?
+  created_at        DateTime            @default(now())
+
+  @@index([userId, earned_at])
+}
+
+// The free grooming. At most one per owner ever (unique userId), issued when the 6th valid stamp lands
+model grooming_stamp_reward {
+  id         String           @id @default(uuid())
+  userId     String           @unique
+  users      users            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  code       String           @unique // Voucher shown to the cashier
+  status     RedemptionStatus @default(ACTIVE)
+  issued_at  DateTime         @default(now())
+  expires_at DateTime
+  used_at    DateTime?
+  used_by    String?          // Id of the admin who marked it as used
 }
