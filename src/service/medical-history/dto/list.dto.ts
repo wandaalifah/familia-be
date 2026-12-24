@@ -17,6 +17,8 @@ export const listMedicalHistorySchema = globalPaginationQuerySchema.extend({
       'vaccine_name',
       'doctor_name',
       'medical_staff_name',
+      // Name of the pet the record belongs to
+      'pet',
     ])
     .optional(),
   search: z.string().optional(),

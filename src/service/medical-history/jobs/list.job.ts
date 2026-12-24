@@ -39,6 +39,7 @@ const searchFilter = (
   searchBy: MedicalFilterQuery['search_by'],
 ): Prisma.medical_historyWhereInput => {
   const contains = containsInsensitive(term);
+  if (searchBy === 'pet') return { pet: { name: contains } };
   if (searchBy) return { [searchBy]: contains };
   return {
     OR: [
