@@ -101,6 +101,11 @@ export const issueGroomingRewardIfEarned = async (
   tx: Prisma.TransactionClient,
   userId: string,
 ): Promise<boolean> => {
+  // Two transactions stamping the same owner at once cannot see each other's uncommitted stamp,
+  // so both could count 5 and neither issue. Taking this row lock first makes the second one
+  // wait until the first commits, then count 6.
+  await tx.$queryRaw`SELECT id FROM membership WHERE "userId" = ${userId} FOR UPDATE`;
+
   if ((await countValidStamps(tx, userId)) < GROOMING_STAMP_TARGET) return false;
 
   const issued = await tx.grooming_stamp_reward.findUnique({

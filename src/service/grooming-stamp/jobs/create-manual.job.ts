@@ -15,7 +15,11 @@ export const JCreateManualStampJob = async (
   body: CCreateManualStampDto,
 ): Promise<StampItem & { reward_issued: boolean }> => {
   try {
-    const earnedAt = body.earned_at ? new Date(body.earned_at) : new Date();
+    const now = new Date();
+    const earnedAt = body.earned_at ? new Date(body.earned_at) : now;
+    if (earnedAt > now) {
+      throw new BadRequestException('earned_at must not be in the future');
+    }
 
     return await prisma.$transaction(async (tx) => {
       const membership = await tx.membership.findFirst({

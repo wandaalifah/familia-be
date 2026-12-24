@@ -4,7 +4,11 @@ import { createManualStampSchema, voidStampSchema } from './dto/stamp.dto';
 import { JGetStampProgressJob } from './jobs/progress.job';
 import { JCreateManualStampJob } from './jobs/create-manual.job';
 import { JVoidStampJob } from './jobs/void.job';
-import { issueGroomingRewardIfEarned } from '../../common/loyalty/grooming-stamp';
+import {
+  GROOMING_REWARD_COUPON_ID,
+  issueGroomingRewardIfEarned,
+} from '../../common/loyalty/grooming-stamp';
+import { JUpdateRewardJob } from '../reward/jobs/update.job';
 
 jest.mock('../../common/loyalty/grooming-stamp', () => ({
   ...jest.requireActual('../../common/loyalty/grooming-stamp'),
@@ -153,6 +157,16 @@ describe('JCreateManualStampJob', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it('refuses a date in the future', async () => {
+    const { prisma, create } = build();
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+
+    await expect(
+      JCreateManualStampJob(prisma, 'admin-1', { userId: USER_ID, earned_at: tomorrow, note: 'Besok' }),
+    ).rejects.toThrow(BadRequestException);
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('refuses an owner without membership', async () => {
     const { prisma } = build(null);
 
@@ -193,5 +207,17 @@ describe('JVoidStampJob', () => {
     await expect(
       JVoidStampJob(build({ count: 0, exists: false }).prisma, 'a', 's-9', { note: 'x' }),
     ).rejects.toThrow(NotFoundException);
+  });
+});
+
+describe('the hidden free grooming coupon', () => {
+  it('cannot be edited through the generic coupon endpoint', async () => {
+    const update = jest.fn();
+    const prisma = { coupon: { update } } as never;
+
+    await expect(
+      JUpdateRewardJob(prisma, GROOMING_REWARD_COUPON_ID, { is_active: true }),
+    ).rejects.toThrow(BadRequestException);
+    expect(update).not.toHaveBeenCalled();
   });
 });

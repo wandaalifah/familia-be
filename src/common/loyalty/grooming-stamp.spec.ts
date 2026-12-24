@@ -42,6 +42,7 @@ const record = (overrides: Record<string, unknown> = {}) => ({
 
 const buildTx = (options: { existing?: Record<string, unknown> | null; member?: boolean } = {}) => {
   const tx = {
+    $queryRaw: jest.fn().mockResolvedValue([]),
     grooming_stamp: {
       findUnique: jest.fn().mockResolvedValue(options.existing ?? null),
       upsert: jest.fn().mockResolvedValue(undefined),
@@ -142,6 +143,7 @@ describe('syncGroomingStamp', () => {
 
 const buildRewardTx = (options: { stamps?: number; issued?: boolean; created?: number } = {}) => {
   const tx = {
+    $queryRaw: jest.fn().mockResolvedValue([]),
     grooming_stamp: { count: jest.fn().mockResolvedValue(options.stamps ?? 6) },
     grooming_stamp_reward: {
       findUnique: jest.fn().mockResolvedValue(options.issued ? { id: 'r-1' } : null),
