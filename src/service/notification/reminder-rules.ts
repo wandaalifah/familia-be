@@ -25,6 +25,7 @@ export interface DayWindow {
 }
 
 export interface VaccineRecordRow {
+  id?: string;
   petId: string;
   petName: string;
   userId: string;
@@ -34,6 +35,7 @@ export interface VaccineRecordRow {
 }
 
 export interface DewormingRecordRow {
+  id?: string;
   petId: string;
   petName: string;
   userId: string;
