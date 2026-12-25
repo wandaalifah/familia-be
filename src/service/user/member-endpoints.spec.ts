@@ -163,16 +163,30 @@ describe('member endpoints (HTTP)', () => {
       expect(service.getUserCoupons).not.toHaveBeenCalled();
     });
 
-    it('redeems for the signed-in user and ignores a userId sent in the body', async () => {
+    const KEY = '3f2b8c1e-5d4a-4e7b-9a10-aaaaaaaaaaaa';
+
+    it('redeems for the signed-in user with the idempotency key, ignoring a userId in the body', async () => {
       service.redeemUserCoupon.mockResolvedValue({ balance: { points: 500 } });
 
       const response = await request(app.getHttpServer())
         .post('/user/coupons/coupon-1/redeem')
+        .set('Idempotency-Key', KEY)
         .send({ userId: 'someone-else', points_cost: 1 })
         .expect(201);
 
-      expect(service.redeemUserCoupon).toHaveBeenCalledWith(USER_ID, 'coupon-1');
+      expect(service.redeemUserCoupon).toHaveBeenCalledWith(USER_ID, 'coupon-1', KEY);
       expect(response.body.data).toEqual({ balance: { points: 500 } });
+    });
+
+    it.each([
+      ['is missing', undefined],
+      ['is not a UUID', 'double-click'],
+      ['is empty', ''],
+    ])('rejects a redeem whose Idempotency-Key %s, before touching the service', async (_n, value) => {
+      const req = request(app.getHttpServer()).post('/user/coupons/coupon-1/redeem');
+      await (value === undefined ? req : req.set('Idempotency-Key', value)).expect(400);
+
+      expect(service.redeemUserCoupon).not.toHaveBeenCalled();
     });
   });
 

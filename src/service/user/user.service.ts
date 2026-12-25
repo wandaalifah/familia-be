@@ -58,7 +58,8 @@ export class UserService {
   redeemUserCoupon = (
     userId: string,
     couponId: string,
-  ) => JRedeemUserCouponJob(this.prisma, userId, couponId);
+    idempotencyKey: string,
+  ) => JRedeemUserCouponJob(this.prisma, userId, couponId, idempotencyKey);
 
   getUserPointsHistory = (
     userId: string,

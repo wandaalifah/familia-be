@@ -17,6 +17,7 @@ export const FOLLOW_UP_RECORD_TYPES: MedicalRecordType[] = [
 ];
 
 export interface FollowUpRecordRow {
+  id?: string;
   petId: string;
   petName: string;
   userId: string;
@@ -26,7 +27,7 @@ export interface FollowUpRecordRow {
   dischargedAt: Date | null;
 }
 
-const latestOf = (rows: FollowUpRecordRow[]): FollowUpRecordRow | undefined =>
+export const latestOf = (rows: FollowUpRecordRow[]): FollowUpRecordRow | undefined =>
   rows.reduce<FollowUpRecordRow | undefined>(
     (latest, row) => (!latest || row.administeredAt > latest.administeredAt ? row : latest),
     undefined,
@@ -36,7 +37,7 @@ const ofType = (rows: FollowUpRecordRow[], ...types: MedicalRecordType[]) =>
   rows.filter((row) => types.includes(row.type));
 
 // Only the newest clinical visit counts: coming back replaces the earlier control date
-const outpatientSchedule = (rows: FollowUpRecordRow[]): FollowUpRecordRow | undefined => {
+export const outpatientSchedule = (rows: FollowUpRecordRow[]): FollowUpRecordRow | undefined => {
   const latest = latestOf(
     ofType(rows, MedicalRecordType.RAWAT_JALAN, MedicalRecordType.RAWAT_INAP),
   );
@@ -45,7 +46,7 @@ const outpatientSchedule = (rows: FollowUpRecordRow[]): FollowUpRecordRow | unde
 
 // A stay has one record per daily report, so a later report of the same stay must not
 // erase a control date. It applies once the pet is home, until the pet comes back.
-const postInpatientSchedule = (rows: FollowUpRecordRow[]): FollowUpRecordRow | undefined => {
+export const postInpatientSchedule = (rows: FollowUpRecordRow[]): FollowUpRecordRow | undefined => {
   const inpatientRows = ofType(rows, MedicalRecordType.RAWAT_INAP);
   const source = latestOf(inpatientRows.filter((row) => row.nextDueDate !== null));
   if (!source) return undefined;
@@ -65,7 +66,7 @@ const postInpatientSchedule = (rows: FollowUpRecordRow[]): FollowUpRecordRow | u
   return cameBackAsOutpatient || wasAdmittedAgain ? undefined : source;
 };
 
-const groomingSchedule = (rows: FollowUpRecordRow[]): FollowUpRecordRow | undefined =>
+export const groomingSchedule = (rows: FollowUpRecordRow[]): FollowUpRecordRow | undefined =>
   latestOf(ofType(rows, MedicalRecordType.GROOMING));
 
 const REMINDERS = [

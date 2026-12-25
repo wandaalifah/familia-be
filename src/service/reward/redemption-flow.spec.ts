@@ -246,3 +246,21 @@ describe('JGetRedemptionByCodeJob', () => {
     await expect(JGetRedemptionByCodeJob(prisma, 'FVC-NONE-0000')).rejects.toThrow(NotFoundException);
   });
 });
+
+describe('JRedeemRewardJob idempotency key', () => {
+  it('stores the key on the voucher so a repeat can be recognised', async () => {
+    jest.mocked(generateRedemptionCode).mockReturnValue('FVC-AAAA-BBBB');
+    jest.mocked(applyPointsChange).mockResolvedValue({ points: 1, seasonal_points: 1 } as never);
+    const create = jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: 'red-1', ...data }));
+    const tx = {
+      coupon: { findUnique: jest.fn().mockResolvedValue({ id: 'c1', title: 'T', points_cost: 5, is_active: true }) },
+      membership: { findFirst: jest.fn().mockResolvedValue({ id: 'm1' }) },
+      redemption_history: { findUnique: jest.fn().mockResolvedValue(null), create },
+    };
+    const prisma = { $transaction: jest.fn(async (fn: (c: typeof tx) => unknown) => fn(tx)) } as never;
+
+    await JRedeemRewardJob(prisma, 'c1', { userId: 'user-1' }, 'key-1');
+
+    expect(create.mock.calls[0][0].data.idempotency_key).toBe('key-1');
+  });
+});
