@@ -1,5 +1,5 @@
-import { NotFoundException } from '@nestjs/common';
-import { MedicalRecordType, PointTransactionType } from '@prisma/client';
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import { MedicalRecordType, PointTransactionType, Prisma } from '@prisma/client';
 import { JGetUserPointsSummaryJob } from './jobs/get-points-summary.job';
 import { JGetUserPetsJob } from './jobs/get-pets.job';
 import { JGetUserPetDetailJob } from './jobs/get-pet-detail.job';
@@ -558,49 +558,122 @@ describe('JGetUserCouponsJob', () => {
 
 describe('JRedeemUserCouponJob', () => {
   const redeem = jest.mocked(JRedeemRewardJob);
+  const KEY = '3f2b8c1e-5d4a-4e7b-9a10-aaaaaaaaaaaa';
+  const created = {
+    redemption: {
+      id: 'red-1',
+      code: 'FVC-AAAA-BBBB',
+      status: 'ACTIVE',
+      used_at: null,
+      used_by: null,
+      points_spent: 250,
+      created_at: new Date('2026-12-06T04:00:00Z'),
+      userId: USER_ID,
+      couponId: 'coupon-1',
+      users: { id: USER_ID, email: 'x@y.z', phone: '0812', first_name: 'A', last_name: 'B' },
+      coupon: { id: 'coupon-1', title: 'Voucher', points_cost: 250 },
+    },
+    balance: { points: 500, seasonal_points: 620 },
+  };
+  const stored = {
+    id: 'red-1',
+    code: 'FVC-AAAA-BBBB',
+    status: 'ACTIVE',
+    points_spent: 250,
+    created_at: new Date('2026-12-06T04:00:00Z'),
+    couponId: 'coupon-1',
+    coupon: { id: 'coupon-1', title: 'Voucher', points_cost: 250 },
+  };
+  const outcome = {
+    redemption: stored,
+    balance: { points: 500, seasonal_points: 620 },
+  };
+
+  const build = (existing: unknown = null) => {
+    const raw = {
+      redemption_history: { findUnique: jest.fn().mockResolvedValue(existing) },
+      membership: { findFirst: jest.fn().mockResolvedValue({ points: 500, seasonal_points: 620 }) },
+    };
+    return { prisma: raw as never, raw };
+  };
+  const duplicateKey = () =>
+    new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+      code: 'P2002',
+      clientVersion: 'test',
+      meta: { target: ['userId', 'idempotency_key'] },
+    });
 
   beforeEach(() => redeem.mockReset());
 
-  it('redeems for the signed-in user and returns only what a customer needs', async () => {
-    redeem.mockResolvedValue({
-      redemption: {
-        id: 'red-1',
-        code: 'FVC-AAAA-BBBB',
-        status: 'ACTIVE',
-        used_at: null,
-        used_by: null,
-        points_spent: 250,
-        created_at: new Date('2026-12-06T04:00:00Z'),
-        userId: USER_ID,
-        couponId: 'coupon-1',
-        users: { id: USER_ID, email: 'x@y.z', phone: '0812', first_name: 'A', last_name: 'B' },
-        coupon: { id: 'coupon-1', title: 'Voucher', points_cost: 250 },
-      },
-      balance: { points: 500, seasonal_points: 620 },
-    } as never);
+  it('redeems for the signed-in user with the key, and returns only what a customer needs', async () => {
+    redeem.mockResolvedValue(created as never);
+    const { prisma } = build();
 
-    const result = await JRedeemUserCouponJob({} as never, USER_ID, 'coupon-1');
+    const result = await JRedeemUserCouponJob(prisma, USER_ID, 'coupon-1', KEY);
 
-    expect(redeem).toHaveBeenCalledWith({}, 'coupon-1', { userId: USER_ID });
-    expect(result).toEqual({
-      redemption: {
-        id: 'red-1',
-        code: 'FVC-AAAA-BBBB',
-        status: 'ACTIVE',
-        points_spent: 250,
-        created_at: new Date('2026-12-06T04:00:00Z'),
-        couponId: 'coupon-1',
-        coupon: { id: 'coupon-1', title: 'Voucher', points_cost: 250 },
-      },
-      balance: { points: 500, seasonal_points: 620 },
+    expect(redeem).toHaveBeenCalledWith(prisma, 'coupon-1', { userId: USER_ID }, KEY);
+    expect(result).toEqual(outcome);
+  });
+
+  it('answers a repeated key with the voucher it already made, without redeeming again', async () => {
+    const { prisma } = build(stored);
+
+    const result = await JRedeemUserCouponJob(prisma, USER_ID, 'coupon-1', KEY);
+
+    expect(redeem).not.toHaveBeenCalled();
+    expect(result).toEqual(outcome);
+  });
+
+  it('looks the key up for the signed-in user only', async () => {
+    const { prisma, raw } = build(stored);
+
+    await JRedeemUserCouponJob(prisma, USER_ID, 'coupon-1', KEY);
+
+    expect(raw.redemption_history.findUnique.mock.calls[0][0].where).toEqual({
+      userId_idempotency_key: { userId: USER_ID, idempotency_key: KEY },
     });
   });
 
-  it('lets the redeem failure reach the caller unchanged', async () => {
-    redeem.mockRejectedValue(new NotFoundException('Coupon not found'));
+  it('refuses a key that was already used for another coupon', async () => {
+    const { prisma } = build({ ...stored, couponId: 'other-coupon' });
 
-    await expect(JRedeemUserCouponJob({} as never, USER_ID, 'missing')).rejects.toThrow(
+    await expect(JRedeemUserCouponJob(prisma, USER_ID, 'coupon-1', KEY)).rejects.toThrow(
+      ConflictException,
+    );
+    expect(redeem).not.toHaveBeenCalled();
+  });
+
+  it('answers with the winning voucher when two requests with one key race', async () => {
+    redeem.mockRejectedValue(duplicateKey());
+    const { prisma, raw } = build();
+    raw.redemption_history.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(stored);
+
+    const result = await JRedeemUserCouponJob(prisma, USER_ID, 'coupon-1', KEY);
+
+    expect(result).toEqual(outcome);
+  });
+
+  it('lets other failures reach the caller unchanged', async () => {
+    redeem.mockRejectedValue(new NotFoundException('Coupon not found'));
+    const { prisma } = build();
+
+    await expect(JRedeemUserCouponJob(prisma, USER_ID, 'missing', KEY)).rejects.toThrow(
       'Coupon not found',
+    );
+  });
+
+  it('does not treat a unique violation on another column as a repeat', async () => {
+    redeem.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: 'test',
+        meta: { target: ['code'] },
+      }),
+    );
+    const { prisma } = build();
+
+    await expect(JRedeemUserCouponJob(prisma, USER_ID, 'coupon-1', KEY)).rejects.toThrow(
+      Prisma.PrismaClientKnownRequestError,
     );
   });
 });

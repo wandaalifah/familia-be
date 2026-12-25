@@ -19,6 +19,7 @@ export const JRedeemRewardJob = async (
   prisma: PrismaService,
   couponId: string,
   body: CRedeemRewardDto,
+  idempotencyKey?: string,
 ): Promise<RedeemRewardResponse> => {
   try {
     return await prisma.$transaction(async (tx) => {
@@ -41,7 +42,13 @@ export const JRedeemRewardJob = async (
 
       const code = await issueUniqueCode(tx);
       const redemption = await tx.redemption_history.create({
-        data: { userId: body.userId, couponId, points_spent: coupon.points_cost, code },
+        data: {
+          userId: body.userId,
+          couponId,
+          points_spent: coupon.points_cost,
+          code,
+          ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
+        },
         include: {
           users: {
             select: { id: true, email: true, phone: true, first_name: true, last_name: true },

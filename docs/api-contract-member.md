@@ -302,6 +302,8 @@ Item:
 
 Tukar kupon dengan poin milik sendiri. Tanpa body (`userId` diambil dari token).
 
+**Header wajib `Idempotency-Key: <uuid>`**: satu UUID baru per niat menukar. Kirim ulang **UUID yang sama** saat klik ganda atau retry (timeout, koneksi putus). Server mengenali kunci itu dan mengembalikan voucher yang sudah dibuat (kode sama, saldo terkini) tanpa memotong poin lagi. Dua request dengan kunci sama yang tiba bersamaan pun hanya menghasilkan satu voucher. Kunci berlaku per customer. Tanpa kunci atau bukan UUID: `400`. Kunci yang sama untuk kupon lain: `409`. Untuk penukaran berikutnya (kupon lain atau kupon yang sama lagi dengan sengaja) buat UUID baru.
+
 Response `data`:
 
 ```json
